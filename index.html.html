@@ -1,0 +1,2486 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GeoPoly 3D — ภูมิลักษณ์พื้นผิวโลก (Classroom Pro Edition)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Sarabun & Prompt -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700;800&family=Sarabun:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- QRCode.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <style>
+    * { font-family: 'Sarabun', sans-serif; box-sizing: border-box; }
+    h1, h2, h3, .font-display { font-family: 'Prompt', 'Sarabun', sans-serif; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #070d1f; user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #canvas-container {
+      position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    .glass {
+      background: rgba(15, 23, 42, 0.76);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .glass-light {
+      background: rgba(17, 26, 46, 0.93);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+    .active-player-card {
+      box-shadow: 0 0 0 2px #38bdf8, 0 0 22px rgba(56, 189, 248, 0.5);
+      transform: translateY(-2px);
+    }
+    .btn-roll {
+      background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+      box-shadow: 0 8px 24px rgba(234, 88, 12, 0.48), inset 0 1px 0 rgba(255,255,255,0.38);
+      transition: all 0.2s ease;
+    }
+    .btn-roll:hover:not(:disabled) {
+      transform: translateY(-2px) scale(1.03);
+      box-shadow: 0 12px 28px rgba(234, 88, 12, 0.65), inset 0 1px 0 rgba(255,255,255,0.45);
+    }
+    .btn-roll:active:not(:disabled) { transform: translateY(1px) scale(0.98); }
+    .btn-roll:disabled { opacity: 0.42; cursor: not-allowed; filter: grayscale(0.5); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 9999px; }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.93) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop { animation: popIn 0.22s ease-out forwards; }
+    #qr-container img, #qr-container canvas,
+    #share-qr-container img, #share-qr-container canvas {
+      margin: 0 auto; border-radius: 12px;
+    }
+  </style>
+</head>
+<body class="text-slate-100">
+
+  <!-- 3D Scene Container -->
+  <div id="canvas-container"></div>
+
+  <!-- ==================== TOP BAR HUD ==================== -->
+  <header class="fixed top-2.5 left-2.5 right-2.5 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Brand & Room Info -->
+    <div class="glass rounded-2xl px-3 py-2 flex items-center gap-2.5 pointer-events-auto shadow-lg">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-sky-500 flex items-center justify-center text-xl shadow-inner shrink-0">🌍</div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white leading-tight">GeoPoly 3D</h1>
+          <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/30">PRO</span>
+          <span id="room-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 border border-emerald-400/30">ห้อง: ------</span>
+          <span id="spectator-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/30 text-purple-200 border border-purple-400/40">👁️ จอครู/ผู้ชม</span>
+        </div>
+        <p class="text-[11px] text-sky-300 leading-tight truncate">ภูมิลักษณ์พื้นผิวโลก (สอวน. หน้า 30–60)</p>
+      </div>
+      <div class="h-7 w-px bg-white/15 mx-0.5 hidden sm:block"></div>
+      <div class="text-xs sm:text-sm font-bold text-amber-300 whitespace-nowrap" id="round-display">รอบ 1/15</div>
+    </div>
+
+    <!-- Action Toolbar -->
+    <div class="flex items-center gap-1.5 pointer-events-auto flex-wrap justify-end">
+      <button id="btn-share-qr" class="hidden glass hover:bg-emerald-600/70 text-xs font-bold px-2.5 py-2 rounded-xl transition flex items-center gap-1 text-emerald-200 border-emerald-400/30" title="แชร์ห้อง / QR Code">
+        📱 <span class="hidden sm:inline">แชร์ห้อง / QR</span>
+      </button>
+      <button id="btn-codex" class="glass hover:bg-slate-700/80 text-xs font-bold px-2.5 py-2 rounded-xl transition flex items-center gap-1" title="สารานุกรมภูมิลักษณ์">
+        📖 <span class="hidden lg:inline">สารานุกรม</span>
+      </button>
+      <button id="btn-analytics" class="glass hover:bg-slate-700/80 text-xs font-bold px-2.5 py-2 rounded-xl transition flex items-center gap-1 text-sky-200" title="วิเคราะห์ผล">
+        📊 <span class="hidden lg:inline">วิเคราะห์ผล</span>
+      </button>
+      <button id="btn-view-bank-hud" class="glass hover:bg-slate-700/80 text-xs font-bold px-2.5 py-2 rounded-xl transition flex items-center gap-1" title="คลังข้อสอบ">
+        📚 <span class="hidden xl:inline">คลังข้อสอบ</span>
+      </button>
+      <button id="btn-mute" class="glass hover:bg-slate-700/80 text-xs font-bold px-2.5 py-2 rounded-xl transition flex items-center gap-1" title="เปิด/ปิดเสียง">
+        <span id="mute-icon">🔊</span>
+      </button>
+      <button id="btn-new-game" class="glass hover:bg-rose-600/80 text-xs font-bold px-2.5 py-2 rounded-xl transition flex items-center gap-1" title="เมนูหลัก">
+        ⚙️ <span class="hidden sm:inline">เมนู</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== LEFT PANEL: PLAYERS (COLLAPSIBLE FOR MOBILE) ==================== -->
+  <aside class="fixed top-[68px] left-2.5 z-20 flex flex-col gap-1.5 pointer-events-none max-w-[235px] sm:max-w-[260px]">
+    <button id="btn-toggle-players" class="glass pointer-events-auto self-start px-3 py-1.5 rounded-xl text-xs font-bold text-sky-200 hover:bg-slate-700/80 transition flex items-center gap-1.5 shadow">
+      👥 ผู้เล่น <span id="players-toggle-icon">▾</span>
+    </button>
+    <div id="players-panel" class="flex flex-col gap-2 max-h-[60vh] overflow-y-auto pr-0.5"></div>
+  </aside>
+
+  <!-- ==================== RIGHT PANEL: LOG / SPECTATOR LEADERBOARD ==================== -->
+  <aside class="fixed top-[68px] right-2.5 z-20 flex flex-col items-end gap-1.5 pointer-events-none">
+    <button id="btn-toggle-log" class="glass pointer-events-auto px-3 py-1.5 rounded-xl text-xs font-bold text-amber-200 hover:bg-slate-700/80 transition flex items-center gap-1.5 shadow">
+      📜 บันทึก <span id="log-toggle-icon">▾</span>
+    </button>
+    <div id="log-panel-box" class="glass rounded-2xl p-3 w-60 sm:w-72 max-h-[52vh] hidden md:flex flex-col pointer-events-auto shadow-lg">
+      <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-white/10">
+        <span class="text-xs font-bold uppercase tracking-wider text-sky-300" id="right-panel-title">📜 บันทึกการสำรวจ</span>
+        <span class="text-[11px] text-slate-400" id="log-count">0</span>
+      </div>
+      <div id="activity-log" class="flex-1 overflow-y-auto space-y-1.5 text-xs pr-1"></div>
+    </div>
+  </aside>
+
+  <!-- Toast Notification Banner -->
+  <div id="toast-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 glass-light px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold text-white shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 text-center max-w-[92vw]"></div>
+
+  <!-- ==================== BOTTOM CONTROLS & CAMERA PRESETS ==================== -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 pointer-events-auto w-full max-w-md px-3">
+    <!-- Hint for clicking 3D tiles -->
+    <div class="text-[11px] text-slate-300/85 bg-slate-950/60 px-3 py-0.5 rounded-full border border-white/10 hidden sm:block">
+      💡 คลิกที่ช่องภูมิลักษณ์บนกระดาน 3D เพื่อเปิดสารานุกรมความรู้
+    </div>
+    <!-- Turn Indicator -->
+    <div id="turn-indicator" class="glass px-4 py-1 rounded-full text-xs sm:text-sm font-bold text-sky-200 shadow text-center">
+      เตรียมเริ่มเกม...
+    </div>
+    <!-- Roll Button + Camera Preset Bar -->
+    <div class="flex items-center justify-center gap-2 w-full">
+      <button id="btn-roll" class="btn-roll text-white font-extrabold text-base sm:text-lg px-7 py-3 rounded-2xl flex items-center gap-2 cursor-pointer">
+        🎲 <span>ทอยลูกเต๋า</span>
+      </button>
+    </div>
+    <div class="glass rounded-xl p-1 flex items-center gap-1 shadow">
+      <button data-cam="iso" class="cam-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/30 text-sky-200 hover:bg-sky-500/50 transition">📐 เฉียง</button>
+      <button data-cam="top" class="cam-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-300 hover:bg-slate-700/80 transition">🗺️ มุมสูง</button>
+      <button data-cam="follow" class="cam-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-300 hover:bg-slate-700/80 transition">🎯 ตามตัวเดิน</button>
+      <button data-cam="reset" class="cam-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-300 hover:bg-slate-700/80 transition">🔄 รีเซ็ต</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- 1. MAIN SETUP & MULTIPLAYER LOBBY MODAL -->
+  <div id="setup-modal" class="fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+    <div class="glass-light rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl animate-pop max-h-[95vh] overflow-y-auto">
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-sky-500 flex items-center justify-center text-2xl shadow-lg">🌍</div>
+          <div>
+            <h2 class="text-lg sm:text-2xl font-extrabold text-white leading-tight">GeoPoly 3D — Classroom Pro</h2>
+            <p class="text-xs sm:text-sm text-sky-300">ภูมิลักษณ์พื้นผิวโลก (สอวน. หน้า 30–60) • ออนไลน์ QR + จอครู + AI</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Google Sheet Quiz Status Bar -->
+      <div class="bg-slate-900/75 border border-white/10 rounded-2xl p-3 mb-4 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-xs sm:text-sm">
+            <span id="sheet-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="sheet-status-text" class="text-slate-200 font-semibold">กำลังโหลดข้อสอบจาก Google Sheet...</span>
+          </div>
+          <button id="btn-open-bank" class="px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/30 text-sky-200 text-xs font-bold transition">
+            📚 ดูคลังข้อสอบ
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+          <select id="quiz-filter-mode" class="bg-slate-800 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-sky-200 focus:outline-none flex-1 min-w-[200px]">
+            <option value="topic3">🎯 เฉพาะเรื่อง 3. ภูมิลักษณ์พื้นผิวโลก (คัดกรองอัตโนมัติ)</option>
+            <option value="all_k1">🌐 หมวด ก1 โลกและภูมิลักษณ์ ทั้งหมด</option>
+          </select>
+          <label class="flex items-center gap-2 text-xs font-bold text-amber-300 cursor-pointer bg-amber-500/10 border border-amber-400/25 px-3 py-1.5 rounded-xl">
+            <input type="checkbox" id="opt-quiz-steal" checked class="accent-amber-400 w-4 h-4" />
+            ⚡ เปิดระบบชิงสิทธิ์ตอบ (Quiz Steal)
+          </label>
+        </div>
+      </div>
+
+      <!-- 3 Mode Tabs -->
+      <div class="grid grid-cols-3 gap-1.5 p-1 bg-slate-900/80 rounded-2xl mb-4 border border-white/10">
+        <button id="tab-local" class="py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-sky-500 text-white shadow transition">🖥️ จอเดียว / AI</button>
+        <button id="tab-host" class="py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition">🏠 สร้างห้องออนไลน์</button>
+        <button id="tab-join" class="py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition">🚪 เข้าร่วมห้อง</button>
+      </div>
+
+      <!-- TAB 1: LOCAL / AI -->
+      <div id="panel-local" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1.5">จำนวนผู้เล่น</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button data-count="2" class="setup-count-btn py-2 rounded-xl font-bold text-sm bg-sky-500 text-white shadow">2 คน</button>
+              <button data-count="3" class="setup-count-btn py-2 rounded-xl font-bold text-sm bg-slate-700/80 text-slate-300 hover:bg-slate-600">3 คน</button>
+              <button data-count="4" class="setup-count-btn py-2 rounded-xl font-bold text-sm bg-slate-700/80 text-slate-300 hover:bg-slate-600">4 คน</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1.5">ความยาวเกม</label>
+            <select id="local-rounds-select" class="w-full bg-slate-800 border border-white/15 rounded-xl px-3 py-2 text-sm font-semibold text-white">
+              <option value="15">15 รอบ (แนะนำ)</option>
+              <option value="20">20 รอบ</option>
+              <option value="0">ไม่จำกัด (จนล้มละลาย)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-2">ตั้งค่าผู้เล่น (คน / บอท AI)</label>
+          <div id="local-player-config" class="space-y-2"></div>
+        </div>
+        <button id="btn-start-local" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-sky-500 hover:from-emerald-400 hover:to-sky-400 text-white font-extrabold text-base shadow-xl transition">
+          🚀 เริ่มเล่นโหมดจอเดียว / AI
+        </button>
+      </div>
+
+      <!-- TAB 2: HOST ONLINE ROOM -->
+      <div id="panel-host" class="hidden space-y-4">
+        <div id="host-create-box" class="bg-slate-900/65 border border-white/10 rounded-2xl p-4 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">ชื่อของคุณ</label>
+              <input id="host-name-input" type="text" value="ครูผู้สอน / หัวหน้าห้อง" class="w-full bg-slate-800 border border-white/15 rounded-xl px-3 py-2 text-sm text-white font-semibold" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">จำนวนรอบ</label>
+                <select id="host-rounds-select" class="w-full bg-slate-800 border border-white/15 rounded-xl px-2 py-2 text-xs text-white font-semibold">
+                  <option value="15">15 รอบ</option>
+                  <option value="20">20 รอบ</option>
+                  <option value="0">ไม่จำกัด</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">เพิ่มบอท AI</label>
+                <select id="host-ai-select" class="w-full bg-slate-800 border border-white/15 rounded-xl px-2 py-2 text-xs text-white font-semibold">
+                  <option value="0">0 ตัว</option>
+                  <option value="1">AI 1 ตัว</option>
+                  <option value="2">AI 2 ตัว</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <label class="flex items-center gap-2.5 bg-purple-500/15 border border-purple-400/30 rounded-xl p-3 cursor-pointer">
+            <input type="checkbox" id="host-spectator-chk" class="accent-purple-400 w-4 h-4" />
+            <div>
+              <div class="text-xs sm:text-sm font-bold text-purple-200">👁️ สร้างห้องในฐานะ "จอครู / ผู้ชม (Spectator Mode)"</div>
+              <div class="text-[11px] text-slate-300">เหมาะสำหรับเปิดขึ้นโปรเจกเตอร์หน้าห้อง ไม่กินสิทธิ์คิวผู้เล่น ให้นักเรียนสแกน QR แข่งกัน</div>
+            </div>
+          </label>
+          <button id="btn-create-room" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold text-sm shadow-lg transition">
+            ✨ สร้างห้องออนไลน์ + รับ QR Code
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 3: JOIN ONLINE ROOM -->
+      <div id="panel-join" class="hidden space-y-4">
+        <div class="bg-slate-900/65 border border-white/10 rounded-2xl p-4 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">ชื่อนักเรียน / ผู้เล่น</label>
+              <input id="join-name-input" type="text" value="นักสำรวจ" class="w-full bg-slate-800 border border-white/15 rounded-xl px-3 py-2 text-sm text-white font-semibold" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">รหัสห้อง 6 หลัก</label>
+              <input id="join-code-input" type="text" maxlength="6" placeholder="เช่น GEO482" class="w-full bg-slate-800 border border-white/15 rounded-xl px-3 py-2 text-sm text-amber-300 font-extrabold uppercase tracking-widest" />
+            </div>
+          </div>
+          <label class="flex items-center gap-2.5 bg-purple-500/15 border border-purple-400/30 rounded-xl p-3 cursor-pointer">
+            <input type="checkbox" id="join-spectator-chk" class="accent-purple-400 w-4 h-4" />
+            <div>
+              <div class="text-xs sm:text-sm font-bold text-purple-200">👁️ เข้าร่วมในฐานะ "จอครู / ผู้ชม (Spectator)"</div>
+              <div class="text-[11px] text-slate-300">รับชมกระดาน 3D, Leaderboard และเฉลยคำถามแบบเรียลไทม์โดยไม่ลงเล่น</div>
+            </div>
+          </label>
+          <button id="btn-join-room" class="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-extrabold text-sm shadow-lg transition">
+            🚀 เข้าร่วมห้องออนไลน์
+          </button>
+        </div>
+      </div>
+
+      <!-- ONLINE LOBBY WAITING ROOM (WITH LARGE QR CODE) -->
+      <div id="online-lobby-view" class="hidden bg-slate-900/80 border border-sky-400/35 rounded-2xl p-4 space-y-4 mt-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+          <!-- QR Code Box -->
+          <div class="bg-white rounded-2xl p-3.5 text-center shadow-lg">
+            <div id="qr-container" class="flex justify-center items-center min-h-[168px]"></div>
+            <div class="text-xs font-extrabold text-slate-800 mt-2">สแกน QR Code เพื่อเข้าห้องทันที</div>
+            <div id="lobby-room-code" class="text-2xl font-extrabold tracking-widest text-sky-700 mt-0.5">GEO000</div>
+          </div>
+          <!-- Players & Copy Buttons -->
+          <div class="space-y-3">
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-copy-code" class="flex-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-xs font-bold text-white transition">📋 คัดลอกรหัส</button>
+              <button id="btn-copy-link" class="flex-1 px-3 py-2 rounded-xl bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/35 text-xs font-bold text-sky-200 transition">🔗 คัดลอกลิงก์</button>
+            </div>
+            <div>
+              <div class="text-xs font-bold text-slate-300 mb-1.5">รายชื่อผู้เล่นในห้อง (2–4 คน)</div>
+              <div id="lobby-players-list" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+          <button id="btn-leave-room" class="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-slate-200">ออกจากห้อง</button>
+          <button id="btn-host-start" class="hidden flex-1 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-sky-500 hover:from-emerald-400 hover:to-sky-400 text-white font-extrabold text-sm shadow-lg transition">
+            🚀 เริ่มเกมพร้อมกันทุกหน้าจอ!
+          </button>
+          <div id="guest-wait-msg" class="hidden text-xs font-semibold text-sky-300">⏳ รอหัวหน้าห้อง (Host) กดเริ่มเกม...</div>
+        </div>
+      </div>
+
+      <p id="online-error-msg" class="hidden mt-3 text-xs text-rose-300 bg-rose-500/15 border border-rose-400/30 rounded-xl p-2.5 text-center font-semibold"></p>
+    </div>
+  </div>
+
+  <!-- 2. SHARE ROOM / QR MODAL (IN-GAME) -->
+  <div id="share-modal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="glass-light rounded-3xl max-w-sm w-full p-6 shadow-2xl animate-pop text-center">
+      <h3 class="text-lg font-extrabold text-emerald-300 mb-1">📱 แชร์ห้องเรียนออนไลน์</h3>
+      <p class="text-xs text-slate-300 mb-4">สแกน QR Code หรือกรอกรหัส 6 หลักเพื่อเข้าร่วม / รับชม</p>
+      <div class="bg-white rounded-2xl p-4 mb-4 shadow-inner">
+        <div id="share-qr-container" class="flex justify-center items-center min-h-[180px]"></div>
+        <div id="share-room-code" class="text-2xl font-extrabold tracking-widest text-slate-900 mt-2">GEO000</div>
+      </div>
+      <div class="grid grid-cols-2 gap-2 mb-3">
+        <button id="btn-share-copy-code" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-xs font-bold text-white">📋 คัดลอกรหัส</button>
+        <button id="btn-share-copy-link" class="py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-bold text-white">🔗 คัดลอกลิงก์</button>
+      </div>
+      <button id="btn-close-share" class="w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-slate-200">ปิดหน้าต่าง</button>
+    </div>
+  </div>
+
+  <!-- 3. ACTION MODAL (Buy / Upgrade / Event / Warp / Defense Card) -->
+  <div id="action-modal" class="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-light rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl animate-pop max-h-[90vh] overflow-y-auto" id="action-modal-content"></div>
+  </div>
+
+  <!-- 4. QUIZ MODAL (Active, Steal & Spectator Sync) -->
+  <div id="quiz-modal" class="fixed inset-0 z-50 bg-slate-950/82 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="glass-light rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-2xl animate-pop max-h-[92vh] overflow-y-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <span id="quiz-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">
+          🧠 คำถามภูมิศาสตร์กายภาพ (ตอบถูกลด 20%)
+        </span>
+        <span class="text-xs font-bold text-sky-300" id="quiz-target-tile">พื้นที่เป้าหมาย</span>
+      </div>
+      <div id="quiz-image-wrap" class="hidden mb-3 rounded-2xl overflow-hidden border border-white/15 bg-slate-900/80 flex justify-center">
+        <img id="quiz-image" src="" alt="ภาพประกอบคำถาม" class="max-h-52 w-auto object-contain" onerror="this.parentElement.classList.add('hidden')" />
+      </div>
+      <h3 id="quiz-question" class="text-base sm:text-lg font-bold text-white mb-4 leading-relaxed whitespace-pre-line">คำถาม...</h3>
+      <div id="quiz-options" class="space-y-2.5 mb-4"></div>
+      <div id="quiz-feedback" class="hidden rounded-2xl p-4 mb-4 text-sm leading-relaxed whitespace-pre-line"></div>
+      <div id="quiz-steal-bar" class="hidden mb-3"></div>
+      <button id="btn-quiz-continue" class="hidden w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-extrabold text-base transition">
+        ดำเนินการต่อ
+      </button>
+    </div>
+  </div>
+
+  <!-- 5. INTERACTIVE LANDFORM CODEX MODAL -->
+  <div id="codex-modal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="glass-light rounded-3xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl animate-pop max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-white/10">
+        <div>
+          <h3 class="text-lg sm:text-xl font-extrabold text-emerald-300">📖 สารานุกรมภูมิลักษณ์พื้นผิวโลก</h3>
+          <p class="text-xs text-slate-400">อ้างอิงตำรา สอวน. ภูมิศาสตร์กายภาพ บทที่ 1 หัวข้อ 3.1–3.6 (หน้า 30–60)</p>
+        </div>
+        <button id="btn-close-codex" class="px-3.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-white">ปิด</button>
+      </div>
+      <div id="codex-body" class="flex-1 overflow-y-auto space-y-3 pr-1"></div>
+    </div>
+  </div>
+
+  <!-- 6. CLASSROOM ANALYTICS & GOOGLE SHEETS EXPORT MODAL -->
+  <div id="analytics-modal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="glass-light rounded-3xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl animate-pop max-h-[92vh] flex flex-col">
+      <div class="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-white/10">
+        <div>
+          <h3 class="text-lg sm:text-xl font-extrabold text-sky-300">📊 วิเคราะห์ผลการเรียนรู้ (Classroom Analytics)</h3>
+          <p class="text-xs text-slate-400">สรุปจุดแข็ง-จุดอ่อนรายหมวด 3.1–3.6 และส่งข้อมูลบันทึกใน Google Sheets</p>
+        </div>
+        <button id="btn-close-analytics" class="px-3.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-white">ปิด</button>
+      </div>
+      <div id="analytics-content" class="flex-1 overflow-y-auto space-y-4 pr-1 text-sm"></div>
+      <!-- Export to Google Sheets Bar -->
+      <div class="pt-3 mt-3 border-t border-white/10 space-y-2.5">
+        <div class="flex flex-wrap gap-2">
+          <input id="gas-url-input" type="url" placeholder="วาง Google Apps Script Web App URL ที่นี่ (https://script.google.com/macros/s/.../exec)" class="flex-1 min-w-[220px] bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-xs text-white" />
+          <button id="btn-send-sheets" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-xs transition">☁️ ส่งผลไป Google Sheets</button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btn-download-csv" class="px-3.5 py-2 rounded-xl bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/30 text-sky-200 font-bold text-xs transition">📥 ดาวน์โหลด CSV</button>
+          <button id="btn-copy-gas" class="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/30 text-amber-200 font-bold text-xs transition">📋 คัดลอกโค้ด Apps Script</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. QUIZ BANK INSPECTOR MODAL -->
+  <div id="bank-modal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="glass-light rounded-3xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl animate-pop max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-white/10">
+        <div>
+          <h3 class="text-lg sm:text-xl font-extrabold text-sky-300">📚 คลังข้อสอบที่สุ่มใช้ในเกม</h3>
+          <p id="bank-modal-subtitle" class="text-xs text-slate-400">โหลดจาก Google Sheet</p>
+        </div>
+        <button id="btn-close-bank" class="px-3.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-white">ปิด</button>
+      </div>
+      <div id="bank-list" class="flex-1 overflow-y-auto space-y-3 pr-1 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- 8. WINNER MODAL -->
+  <div id="winner-modal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="glass-light rounded-3xl max-w-lg w-full p-6 shadow-2xl animate-pop text-center">
+      <div class="text-5xl mb-2">🏆</div>
+      <h2 class="text-2xl font-extrabold text-amber-300 mb-1">จบการสำรวจ!</h2>
+      <p id="winner-subtitle" class="text-sm text-slate-300 mb-5">สรุปอันดับนักภูมิศาสตร์</p>
+      <div id="winner-standings" class="space-y-2.5 text-left mb-5"></div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="btn-winner-analytics" class="py-3 rounded-2xl bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/35 text-sky-200 font-bold text-sm transition">📊 ดูวิเคราะห์ผล</button>
+        <button id="btn-play-again" class="py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-extrabold text-sm shadow-xl transition">🔄 เล่นใหม่</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN MODULE SCRIPT ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    /* =========================================================================
+       1. FIREBASE INITIALIZATION
+    ========================================================================= */
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'geopoly-3d-pro';
+    let db = null, auth = null, currentUser = null, firebaseReady = false;
+
+    async function initFirebase() {
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          currentUser = (await signInWithCustomToken(auth, __initial_auth_token)).user;
+        } else {
+          currentUser = (await signInAnonymously(auth)).user;
+        }
+        firebaseReady = true;
+      } catch (err) {
+        console.error('Firebase init error:', err);
+        firebaseReady = false;
+      }
+    }
+
+    function getRoomDocRef(code) {
+      return doc(db, 'artifacts', appId, 'public', 'data', 'geopoly_rooms', code.toUpperCase());
+    }
+
+    /* =========================================================================
+       2. SOUND SYNTHESIZER (WEB AUDIO API)
+    ========================================================================= */
+    class SoundFX {
+      constructor() { this.ctx = null; this.muted = false; }
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      }
+      playTone(freq, type = 'sine', duration = 0.15, volume = 0.12, delay = 0) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + duration);
+      }
+      playNoise(duration = 0.6, filterFreq = 800, volume = 0.08) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const bufSize = this.ctx.sampleRate * duration;
+        const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+        const src = this.ctx.createBufferSource(); src.buffer = buf;
+        const filter = this.ctx.createBiquadFilter(); filter.type = 'bandpass'; filter.frequency.value = filterFreq;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        src.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+        src.start();
+      }
+      diceRoll() { for (let i = 0; i < 6; i++) this.playTone(180 + Math.random() * 240, 'triangle', 0.06, 0.1, i * 0.065); }
+      hop() { this.playTone(340, 'sine', 0.08, 0.1); this.playTone(520, 'sine', 0.07, 0.08, 0.04); }
+      buy() { this.playTone(523.25, 'triangle', 0.12, 0.14, 0); this.playTone(659.25, 'triangle', 0.12, 0.14, 0.09); this.playTone(783.99, 'triangle', 0.22, 0.16, 0.18); }
+      correct() { this.playTone(587.33, 'sine', 0.12, 0.14, 0); this.playTone(880, 'sine', 0.25, 0.16, 0.1); }
+      wrong() { this.playTone(260, 'sawtooth', 0.18, 0.1, 0); this.playTone(185, 'sawtooth', 0.28, 0.1, 0.14); }
+      pay() { this.playTone(400, 'triangle', 0.1, 0.12, 0); this.playTone(300, 'triangle', 0.18, 0.12, 0.09); }
+      eventCard() { this.playTone(440, 'sine', 0.1, 0.1, 0); this.playTone(554.37, 'sine', 0.1, 0.1, 0.08); this.playTone(659.25, 'sine', 0.18, 0.12, 0.16); }
+      geoEffect(kind) {
+        if (kind === 'sandstorm') this.playNoise(1.4, 1200, 0.1);
+        else if (kind === 'wave') this.playNoise(1.5, 420, 0.12);
+        else if (kind === 'snow') { this.playTone(987, 'sine', 0.25, 0.08, 0); this.playTone(1174, 'sine', 0.3, 0.08, 0.15); }
+        else if (kind === 'sinkhole') { this.playTone(110, 'sawtooth', 0.5, 0.14, 0); this.playTone(75, 'sawtooth', 0.6, 0.12, 0.18); }
+        else { this.playTone(523, 'sine', 0.2, 0.1, 0); this.playTone(784, 'sine', 0.3, 0.1, 0.12); }
+      }
+      yourTurn() { this.playTone(660, 'sine', 0.12, 0.12, 0); this.playTone(880, 'sine', 0.18, 0.14, 0.12); }
+      win() { [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => this.playTone(n, 'triangle', 0.28, 0.16, i * 0.12)); }
+    }
+    const sfx = new SoundFX();
+
+    /* =========================================================================
+       3. BOARD DATA (24 TILES, 20 LANDFORMS WITH CODEX INFO)
+    ========================================================================= */
+    const ZONES = {
+      '3.1': { name: '3.1 พื้นผิวโลก', color: '#10b981' },
+      '3.2': { name: '3.2 น้ำผิวดิน', color: '#38bdf8' },
+      '3.3': { name: '3.3 น้ำใต้ดิน', color: '#a855f7' },
+      '3.4': { name: '3.4 น้ำทะเล', color: '#1d4ed8' },
+      '3.5': { name: '3.5 ลม', color: '#eab308' },
+      '3.6': { name: '3.6 ธารน้ำแข็ง', color: '#7dd3fc' },
+    };
+
+    const BOARD_TILES = [
+      { id: 0, type: 'start', name: 'จุดเริ่มต้น', sub: 'รับ +2,000', color: '#059669' },
+      { id: 1, type: 'prop', zone: '3.1', name: 'ที่ราบสูงทิเบต', en: 'Tibetan Plateau', price: 1500, model: 'plateau', process: 'โครงสร้าง', place: 'เขตปกครองตนเองทิเบต (สูงเฉลี่ย 5 กม.)', desc: 'ที่ราบสูงระหว่างเขา (Intermontane plateau) ที่สูงที่สุดในโลก จนได้รับฉายาว่า "หลังคาโลก" (Roof of the World)', keywords: 'Intermontane Plateau, Roof of the World' },
+      { id: 2, type: 'prop', zone: '3.1', name: 'เนินตะกอนปากแม่น้ำไนล์', en: 'Nile Delta', price: 1800, model: 'delta', process: 'การสะสมตัว', place: 'ปากแม่น้ำไนล์ ประเทศอียิปต์', desc: 'เนินตะกอนปากน้ำโดยคลื่นทะเล (Wave-dominated delta) ประกอบด้วยเนินตะกอนส่วนนำ ส่วนหน้า และที่ราบเนินตะกอน', keywords: 'Wave-dominated Delta, Prodelta, Delta Front' },
+      { id: 3, type: 'event', name: 'ปรากฏการณ์ธรรมชาติ', sub: 'สุ่มการ์ด', color: '#f97316' },
+      { id: 4, type: 'prop', zone: '3.1', name: 'ไหล่ทวีป', en: 'Continental Shelf', price: 2000, model: 'shelf', process: 'โครงสร้าง', place: 'ขอบทวีปทั่วโลก (ลึก 150–200 ม.)', desc: 'ผืนแผ่นดินใต้ทะเลที่ลาดเอียงน้อยมาก (~0.5°) จากชายฝั่งไปสิ้นสุดที่จุดหักไหล่ทวีป (Shelf break)', keywords: 'Continental Margin, Shelf Break, Terrigenous' },
+      { id: 5, type: 'prop', zone: '3.1', name: 'ร่องลึกมาเรียนา', en: 'Mariana Trench', price: 2200, model: 'trench', process: 'โครงสร้าง', place: 'ตะวันตกของมหาสมุทรแปซิฟิก (ลึก 11 กม.)', desc: 'ร่องลึกใต้สมุทรที่มีลักษณะแคบ ยาว และขอบชัน เป็นจุดที่ลึกที่สุดในมหาสมุทรของโลก', keywords: 'Oceanic Trench, Deep-sea Trench' },
+
+      { id: 6, type: 'sinkhole', name: 'หลุมยุบ', sub: 'พัก 1 ตา', color: '#dc2626' },
+      { id: 7, type: 'prop', zone: '3.2', name: 'กุมภลักษณ์', en: 'Pothole', price: 2400, model: 'pothole', process: 'การกร่อน', place: 'สามพันโบก จ.อุบลราชธานี', desc: 'บ่อกลมรูปหม้อในหินแข็ง เกิดจากกระแสน้ำวนพัดพาก้อนกรวดมน (Grinder) หมุนขัดสีพื้นท้องน้ำ', keywords: 'Pothole, Grinder, Stream Erosion' },
+      { id: 8, type: 'prop', zone: '3.2', name: 'เนินตะกอนน้ำพารูปพัด', en: 'Alluvial Fan', price: 2600, model: 'fan', process: 'การสะสมตัว', place: 'บริเวณเชิงเขาที่เปลี่ยนความลาดชัน', desc: 'ตะกอนที่แม่น้ำพัดพามาสะสมตัวเมื่อเปลี่ยนความลาดชันกะทันหัน ส่วนบนเป็นกรวดทรายหยาบ ส่วนล่างละเอียดกว่า', keywords: 'Alluvial Fan, Distributary, Wedge' },
+      { id: 9, type: 'event', name: 'ปรากฏการณ์ธรรมชาติ', sub: 'สุ่มการ์ด', color: '#f97316' },
+      { id: 10, type: 'prop', zone: '3.2', name: 'ธารประสานสาย', en: 'Braided Stream', price: 2800, model: 'braided', process: 'การสะสมตัว', place: 'บริเวณต้นน้ำที่มีตะกอนกรวดทรายมาก', desc: 'ระบบลำธารที่แตกสาขาประสานกันคล้ายการถักเปีย มีเนินทรายหรือสันดอน (Barrier bar) ขวางกลางลำน้ำ', keywords: 'Braided Stream, Barrier Bar' },
+      { id: 11, type: 'prop', zone: '3.2', name: 'แม่น้ำคดเคี้ยว', en: 'Meander', price: 3000, model: 'meander', process: 'การกร่อน/สะสมตัว', place: 'แม่น้ำไอโอวา สหรัฐฯ / ที่ราบภาคกลางไทย', desc: 'ทางน้ำโค้งตวัดที่กัดเซาะตลิ่งด้านนอก (Cutbank) และสะสมตะกอนด้านใน (Point bar) จนอาจตัดขาดเป็นทะเลสาบรูปแอก (Oxbow lake)', keywords: 'Meander, Cutbank, Point Bar, Oxbow Lake' },
+
+      { id: 12, type: 'airsurvey', name: 'สำรวจทางอากาศ', sub: 'วาร์ปได้', color: '#0284c7' },
+      { id: 13, type: 'prop', zone: '3.3', name: 'ถ้ำหินงอกหินย้อย', en: 'Limestone Cave', price: 3200, model: 'cave', process: 'การละลาย/สะสมตัว', place: 'ภูมิประเทศหินปูน จ.สระบุรี / กาญจนบุรี', desc: 'น้ำใต้ดินละลายหินปูนจนเกิดโพรงถ้ำ แล้วแร่แคลไซต์ตกตะกอนกลับเป็นหินงอก (Stalagmite) และหินย้อย (Stalactite)', keywords: 'Dissolution, Calcite, Stalactite, Stalagmite' },
+      { id: 14, type: 'prop', zone: '3.3', name: 'หลุมยุบเกรทบลูโฮล', en: 'Great Blue Hole', price: 3500, model: 'bluehole', process: 'การละลาย', place: 'หมู่เกาะบาฮามาส อ่าวเม็กซิโก', desc: 'หลุมยุบขนาดใหญ่กลางทะเล เกิดจากการละลายของชั้นหินปูนโดยน้ำใต้ดินและเพดานถ้ำยุบตัวลง', keywords: 'Sinkhole, Karst Landform, Aquifer' },
+      { id: 15, type: 'event', name: 'ปรากฏการณ์ธรรมชาติ', sub: 'สุ่มการ์ด', color: '#f97316' },
+      { id: 16, type: 'prop', zone: '3.4', name: 'โขดทะเลเขาตาปู', en: 'Sea Stack', price: 3800, model: 'seastack', process: 'การกร่อน', place: 'อ่าวพังงา จ.พังงา', desc: 'เกิดจากคลื่นกัดเซาะหัวแหลมเป็นถ้ำทะเล -> โค้งทะเล (Sea arch) จนเพดานพัง เหลือแท่งหินตั้งโดดเดี่ยวกลางทะเล', keywords: 'Sea Stack, Sea Arch, Sea Cave, Wave-cut Notch' },
+      { id: 17, type: 'prop', zone: '3.4', name: 'หัวแหลมพรหมเทพ', en: 'Headland', price: 3900, model: 'headland', process: 'การกร่อน', place: 'แหลมพรหมเทพ จ.ภูเก็ต', desc: 'หัวแหลมผาชันที่ยื่นออกสู่ทะเล เป็นจุดที่คลื่นเลี้ยวเบนลู่เข้าหาด (Convergent wave) จึงถูกกัดเซาะรุนแรง', keywords: 'Headland, Wave Refraction, Sea Cliff' },
+
+      { id: 18, type: 'prop', zone: '3.4', name: 'สันดอนจะงอยและสันเชื่อมเกาะ', en: 'Spit & Tombolo', price: 4100, model: 'tombolo', process: 'การสะสมตัว', place: 'ดอลีชวอร์เรน สหราชอาณาจักร / ทะเลแหวก', desc: 'กระแสน้ำขนานฝั่งพัดตะกอนทรายยื่นออกทะเลเป็นสันดอนจะงอย (Sand spit) หรือเชื่อมเกาะกับแผ่นดินเป็นสันทรายเชื่อมเกาะ (Tombolo)', keywords: 'Longshore Current, Sand Spit, Tombolo' },
+      { id: 19, type: 'prop', zone: '3.5', name: 'ลานกรวดทะเลทราย', en: 'Desert Pavement', price: 4300, model: 'pavement', process: 'การกร่อน', place: 'เขตทะเลทรายแห้งแล้งละติจูด 30°', desc: 'พื้นที่กรวดหินหนาแน่นในทะเลทราย เกิดจากการพัดกราด (Deflation) ที่ลมพัดเอาตะกอนทรายละเอียดออกไปจนหมด', keywords: 'Deflation, Desert Pavement, Saltation' },
+      { id: 20, type: 'prop', zone: '3.5', name: 'แอ่งลมหอบและเนินทราย', en: 'Blowout & Sand Dune', price: 4600, model: 'dune', process: 'การกร่อน/สะสมตัว', place: 'ทะเลทรายซาฮารา / ดินลมหอบหวางเหอ', desc: 'ลมพัดยกทรายหลวมเกิดแอ่งลมหอบ (Blowout) และนำทรายไปสะสมเป็นเนินทราย (Sand dune) หรือดินลมหอบ (Loess)', keywords: 'Blowout, Sand Dune, Loess, Aeolian' },
+      { id: 21, type: 'event', name: 'ปรากฏการณ์ธรรมชาติ', sub: 'สุ่มการ์ด', color: '#f97316' },
+      { id: 22, type: 'prop', zone: '3.6', name: 'หุบธารน้ำแข็งจมน้ำ (ฟยอร์ด)', en: 'Fjord', price: 5000, model: 'fjord', process: 'การกร่อน', place: 'เอียดฟยอร์ด ประเทศนอร์เวย์', desc: 'หุบเขาธารน้ำแข็งรูปตัวยูที่น้ำทะเลไหลเข้าท่วม จัดเป็นชายฝั่งจมตัว (Submerged shoreline) ที่แคบ ยาว และผนังชัน', keywords: 'Fjord, U-shaped Valley, Submerged Shoreline' },
+      { id: 23, type: 'prop', zone: '3.6', name: 'แอ่งเว้าและสันตะกอนธารน้ำแข็ง', en: 'Cirque & Moraine', price: 5500, model: 'uvalley', process: 'การกร่อน/สะสมตัว', place: 'อุทยานแห่งชาติเกลเซียร์ / แซมมอนเกลเชียร์', desc: 'ธารน้ำแข็งกัดกร่อนด้วยการถอดถอน (Plucking) และครูดถูเกิดแอ่งเว้า (Cirque) และทิ้งตะกอนไม่คัดขนาด (Till/Moraine/Erratics)', keywords: 'Cirque, Plucking, Striation, Moraine, Till, Erratics' },
+    ];
+
+    const EVENT_CARDS = [
+      { title: '🌪️ พายุทรายพัดกราด (Deflation)', desc: 'ลมทะเลทรายพัดหอบตะกอนละเอียดจนอุปกรณ์สำรวจเสียหาย จ่ายค่าบำรุง -1,000 G', type: 'money', value: -1000, effect: 'sandstorm', negative: true },
+      { title: '🌊 กระแสน้ำฉุดออกหาด (Rip Current)', desc: 'คลื่นถอยกลับรุนแรงตีกลับออกสู่ทะเล! คุณถูกพัดถอยหลัง 2 ช่อง', type: 'move', value: -2, effect: 'wave', negative: true },
+      { title: '⛈️ คลื่นทำลายหาด (Destructive Wave)', desc: 'คลื่นสูงและคลื่นถอยกลับรุนแรงกัดเซาะชายฝั่ง จ่ายค่าซ่อมแซม -1,200 G', type: 'money', value: -1200, effect: 'wave', negative: true },
+      { title: '🏞️ การแย่งน้ำของลำธาร (Stream Piracy)', desc: 'ค้นพบหลักฐานการกร่อนไปทางต้นน้ำจนเกิดธารหลงแม่ รับทุนวิจัย +1,800 G', type: 'money', value: 1800, effect: 'piracy', negative: false },
+      { title: '❄️ พายุหิมะในเขตการสะสมธารน้ำแข็ง', desc: 'หิมะตกสะสมตัวจนเปลี่ยนเป็นหิมะน้ำแข็ง (Firn) ได้ข้อมูลวิจัยล้ำค่า รับ +1,500 G', type: 'money', value: 1500, effect: 'snow', negative: false },
+      { title: '🕳️ แรงสั่นสะเทือนหลุมยุบคาสต์', desc: 'ชั้นหินปูนใต้ดินละลายตัวและยุบตัวกะทันหัน เสียค่าเคลื่อนย้ายอุปกรณ์ -900 G', type: 'money', value: -900, effect: 'sinkhole', negative: true },
+      { title: '🏖️ คลื่นสร้างหาด (Constructive Wave)', desc: 'คลื่นซัดหาดอ่อนโยนช่วยสะสมตะกอนทราย เดินหน้า 2 ช่อง', type: 'move', value: 2, effect: 'wave', negative: false },
+    ];
+
+    const PLAYER_COLORS = [
+      { hex: '#ef4444', three: 0xef4444 },
+      { hex: '#3b82f6', three: 0x3b82f6 },
+      { hex: '#10b981', three: 0x10b981 },
+      { hex: '#f59e0b', three: 0xf59e0b },
+    ];
+
+    const UPGRADE_LABELS = ['ที่ดินเปล่า', 'สถานีวิจัย (Lv.1)', 'ศูนย์สำรวจ (Lv.2)', 'อุทยานธรณี (Lv.3)'];
+    const RENT_MULTIPLIERS = [0.25, 0.55, 0.95, 1.5];
+
+    /* =========================================================================
+       4. GOOGLE SHEET CSV PARSER & 24 BUILT-IN FALLBACK QUIZZES
+    ========================================================================= */
+    const SHEET_URLS = [
+      'https://docs.google.com/spreadsheets/d/1qWAY1HH7L-5crZmU3_i6Dt-6T7TYs77WJJTMflVEYlo/gviz/tq?tqx=out:csv&sheet=Questions',
+      'https://docs.google.com/spreadsheets/d/1qWAY1HH7L-5crZmU3_i6Dt-6T7TYs77WJJTMflVEYlo/export?format=csv'
+    ];
+
+    const INCLUDE_KEYWORDS = [
+      'ภูมิลักษณ์', 'ภูมิประเทศ', 'ที่ราบ', 'ที่ราบสูง', 'plateau', 'plain', 'ภูเขา', 'เนินเขา',
+      'แม่น้ำ', 'ลำธาร', 'ต้นน้ำ', 'ปลายน้ำ', 'ปากน้ำ', 'ดินดอนสามเหลี่ยม', 'delta', 'estuary',
+      'ชะวากทะเล', 'ชายฝั่ง', 'coast', 'shore', 'ไหล่ทวีป', 'continental shelf', 'ลาดทวีป',
+      'continental slope', 'ลาดตีนทวีป', 'continental rise', 'ที่ราบก้นสมุทร', 'abyssal',
+      'ร่องลึก', 'trench', 'สันเขาใต้สมุทร', 'กุมภลักษณ์', 'pothole', 'สามพันโบก', 'แกรนด์แคนยอน',
+      'headward', 'แย่งน้ำ', 'เนินตะกอน', 'alluvial', 'ประสานสาย', 'braided', 'คดเคี้ยว', 'โค้งตวัด',
+      'meander', 'oxbow', 'สันดอน', 'น้ำใต้ดิน', 'groundwater', 'ชั้นหินอุ้มน้ำ', 'ถ้ำ', 'หินงอก',
+      'หินย้อย', 'หลุมยุบ', 'sinkhole', 'บลูโฮล', 'คาสต์', 'karst', 'น้ำทะเล', 'คลื่น', 'swash',
+      'backwash', 'longshore', 'rip current', 'โขดทะเล', 'sea stack', 'เขาตาปู', 'โค้งทะเล',
+      'sea arch', 'ถ้ำทะเล', 'ผาถดถอย', 'หัวแหลม', 'จะงอยทราย', 'spit', 'tombolo', 'เชื่อมเกาะ',
+      'ชายฝั่งยกตัว', 'ชายฝั่งจมตัว', 'ฟยอร์ด', 'fjord', 'ria', 'ลม', 'ทะเลทราย', 'ลานกรวด',
+      'desert pavement', 'แอ่งลมหอบ', 'blowout', 'เนินทราย', 'dune', 'saltation', 'ธารน้ำแข็ง',
+      'glacier', 'glacial', 'รูปตัวยู', 'u-shaped', 'cirque', 'arete', 'horn', 'till', 'moraine',
+      'striation', 'outwash', 'แป้งหิน', 'การกร่อน', 'การสะสมตัว', 'เดวิส', 'davis', 'peneplain'
+    ];
+
+    const EXCLUDE_KEYWORDS = [
+      'แก่นโลก', 'เนื้อโลก', 'โมโฮ', 'moho', 'มาตราธรณีกาล', 'บรมยุค', 'มหายุค', 'ไดโนเสาร์',
+      'หินอัคนี', 'หินแปร', 'วัฏจักรหิน', 'ริกเตอร์', 'epicenter', 'hypocenter', 'แผ่นดินไหว',
+      'สึนามิ', 'แพนเจีย', 'เวเกเนอร์', 'แผ่นเปลือกโลก'
+    ];
+
+    const FALLBACK_QUIZZES = [
+      { id: 'FB01', zone: '3.1', q: 'ที่ราบสูงทิเบตจัดเป็นที่ราบสูงประเภทใดและได้รับฉายาว่าอะไร?', options: ['ที่ราบสูงภูเขาไฟ — แดนลาวา', 'ที่ราบสูงระหว่างเขา — หลังคาโลก', 'ที่ราบสูงเชิงเขา — ระเบียงโลก', 'ที่ราบสูงในทวีป — แอ่งเอเชีย'], answer: 1, image: '', exp: 'ที่ราบสูงทิเบตเป็นที่ราบสูงระหว่างเขา (Intermontane plateau) สูงเฉลี่ย 5 กม. จึงเรียกว่า "หลังคาโลก"' },
+      { id: 'FB02', zone: '3.1', q: 'เนินตะกอนปากแม่น้ำไนล์ (Nile Delta) จัดเป็นเนินตะกอนปากน้ำประเภทใด?', options: ['เนินตะกอนปากน้ำโดยแม่น้ำ', 'เนินตะกอนปากน้ำโดยคลื่นทะเล', 'เนินตะกอนปากน้ำโดยน้ำขึ้น-ลง', 'เนินตะกอนปากน้ำโดยธารน้ำแข็ง'], answer: 1, image: '', exp: 'ปากแม่น้ำไนล์เป็นเนินตะกอนปากน้ำโดยคลื่นทะเล (Wave-dominated delta) ส่วนมิสซิสซิปปีเกิดโดยแม่น้ำ' },
+      { id: 'FB03', zone: '3.1', q: 'ร่องลึกใต้สมุทรที่ลึกที่สุดในโลกคือร่องลึกใด และมีความลึกประมาณเท่าใด?', options: ['ร่องลึกชวา ลึก 7 กม.', 'ร่องสมุทรเปรู ลึก 8 กม.', 'ร่องลึกมาเรียนา ลึก 11 กม.', 'ร่องลึกแอตแลนติก ลึก 15 กม.'], answer: 2, image: '', exp: 'ร่องลึกมาเรียนา (Mariana Trench) อยู่ทางตะวันตกของมหาสมุทรแปซิฟิก ลึกถึง 11 กิโลเมตร' },
+      { id: 'FB04', zone: '3.1', q: 'พื้นที่ใต้ทะเลที่ราบเรียบกว้างขวาง ลึก 3,000–6,000 เมตร ปกคลุมผิวโลกกว่า 50% เรียกว่าอะไร?', options: ['ไหล่ทวีป (Continental shelf)', 'ลาดทวีป (Continental slope)', 'ที่ราบก้นสมุทร (Abyssal plain)', 'สันเขากลางสมุทร (Mid-oceanic ridge)'], answer: 2, image: '', exp: 'ที่ราบก้นสมุทร (Abyssal plain) มีความลาดชันน้อยกว่า 1 องศา และปกคลุมพื้นผิวโลกมากกว่าร้อยละ 50' },
+      { id: 'FB05', zone: '3.2', q: 'บ่อกลมรูปหม้อในหินแข็ง เช่น สามพันโบก จ.อุบลราชธานี ที่เกิดจากการหมุนวนของน้ำและกรวดเรียกว่าอะไร?', options: ['กุมภลักษณ์ (Pothole)', 'หลุมยุบ (Sinkhole)', 'แอ่งลมหอบ (Blowout)', 'ธารประสานสาย (Braided stream)'], answer: 0, image: '', exp: 'กุมภลักษณ์ (Pothole) มีลักษณะเป็นแอ่งกลมมนคล้ายหม้อดิน เกิดจากกระแสน้ำวนพัดก้อนกรวด (Grinder) ขัดสีหิน' },
+      { id: 'FB06', zone: '3.2', q: 'ปรากฏการณ์ที่ลำธารสายหนึ่งกัดกร่อนไปทางต้นน้ำจนแย่งน้ำจากลำธารอีกสาย ทำให้เกิด "ธารหลงแม่" เรียกว่าอะไร?', options: ['การปั่นดูดขึ้น (Hydraulic plucking)', 'การแย่งน้ำของลำธาร (Stream piracy)', 'การถดถอยของหน้าผา (Cliff retreat)', 'การคดเคี้ยวของแม่น้ำ (Meandering)'], answer: 1, image: '', exp: 'การแย่งน้ำของลำธาร (Stream piracy) ทำให้ลำธารที่ถูกแย่งน้ำกลายเป็นหุบเขาแห้งที่เรียกว่า ธารหลงแม่ (Dry channel)' },
+      { id: 'FB07', zone: '3.2', q: 'เมื่อลำน้ำไหลลงมาจากพื้นที่ลาดชันสูงสู่ที่ราบจนความเร็วน้ำลดลงกะทันหัน มักเกิดภูมิลักษณ์สะสมตัวแบบใด?', options: ['เนินตะกอนน้ำพารูปพัด (Alluvial fan)', 'โขดทะเล (Sea stack)', 'หินงอกหินย้อย (Stalactite)', 'ลานกรวดทะเลทราย (Desert pavement)'], answer: 0, image: '', exp: 'เมื่อเปลี่ยนความลาดชันและความเร็วน้ำลดลง ตะกอนหยาบจะตกสะสมตัวเป็นเนินตะกอนน้ำพารูปพัด (Alluvial fan)' },
+      { id: 'FB08', zone: '3.2', q: 'บริเวณโค้งของแม่น้ำคดเคี้ยว (Meander) ด้านนอกและด้านในของโค้งเกิดกระบวนการใดตามลำดับ?', options: ['ด้านนอกสะสมตัว — ด้านในกัดเซาะ', 'ด้านนอกกัดเซาะ — ด้านในสะสมตัว', 'กัดเซาะทั้งสองด้านเท่ากัน', 'สะสมตัวทั้งสองด้านเท่ากัน'], answer: 1, image: '', exp: 'กระแสน้ำด้านนอกโค้งไหลเร็วกว่าจึงกัดเซาะตลิ่งพัง (Cutbank) ส่วนด้านในโค้งน้ำไหลช้ากว่าจึงเกิดการสะสมตะกอน (Point bar)' },
+      { id: 'FB09', zone: '3.3', q: 'ภูมิลักษณ์แบบคาสต์ (Karst landform) เช่น ถ้ำ หินงอกหินย้อย และหลุมยุบ มักเกิดในหินชนิดใด?', options: ['หินแกรนิต', 'หินบะซอลต์', 'หินปูน', 'หินไนส์'], answer: 2, image: '', exp: 'น้ำใต้ดินสามารถละลายหินปูน (แร่แคลไซต์) ได้ดี ทำให้เกิดโพรงถ้ำ หลุมยุบ และตกตะกอนกลับเป็นหินงอกหินย้อย' },
+      { id: 'FB10', zone: '3.3', q: 'เกรทบลูโฮล (Great Blue Hole) ที่หมู่เกาะบาฮามาส เป็นตัวอย่างของภูมิลักษณ์ใด?', options: ['ปล่องภูเขาไฟใต้ทะเล', 'หลุมยุบจากภูมิลักษณ์แบบคาสต์', 'ร่องลึกจากการมุดตัวของเปลือกโลก', 'แอ่งอุกกาบาต'], answer: 1, image: '', exp: 'เกรทบลูโฮลเป็นหลุมยุบ (Sinkhole) ขนาดใหญ่ที่เกิดจากการละลายของหินปูนในภูมิลักษณ์แบบคาสต์' },
+      { id: 'FB11', zone: '3.3', q: 'ระดับสูงสุดที่น้ำบรรจุอยู่ในช่องว่างระหว่างเม็ดดินใต้ผิวดินเรียกว่าอะไร?', options: ['ระดับน้ำใต้ดิน (Water table)', 'เขตสัมผัสอากาศ (Aeration zone)', 'แนวหิมะ (Snow-line)', 'จุดหักไหล่ทวีป (Shelf break)'], answer: 0, image: '', exp: 'ระดับน้ำใต้ดิน (Water table) คือขอบเขตบนสุดของเขตอิ่มตัวด้วยน้ำ (Water-saturation zone)' },
+      { id: 'FB12', zone: '3.3', q: 'หินงอกและหินย้อยในถ้ำหินปูนเกิดจากการตกตะกอนของแร่ชนิดใดเป็นหลัก?', options: ['แร่ควอตซ์', 'แร่แคลไซต์', 'แร่เฮไลต์', 'แร่ยิปซัม'], answer: 1, image: '', exp: 'น้ำใต้ดินละลายแร่แคลไซต์ในหินปูนแล้วตกตะกอนสะสมตัวใหม่เป็นหินงอกหินย้อยในถ้ำ' },
+      { id: 'FB13', zone: '3.4', q: 'คลื่นชนิดใดที่มีความสูงน้อยเมื่อเทียบกับความยาว มีคลื่นซัดหาด (Swash) แรงกว่าคลื่นถอยกลับ?', options: ['คลื่นสร้างหาด (Constructive wave)', 'คลื่นทำลายหาด (Destructive wave)', 'คลื่นสึนามิ (Tsunami)', 'กระแสน้ำฉุดออกหาด (Rip current)'], answer: 0, image: '', exp: 'คลื่นสร้างหาด (Constructive wave) มีคลื่นซัดหาดแรงกว่าคลื่นถอยกลับ จึงช่วยพัดพาตะกอนมาสร้างหาด' },
+      { id: 'FB14', zone: '3.4', q: 'เขาตาปู จังหวัดพังงา จัดเป็นภูมิลักษณ์จากการกร่อนโดยน้ำทะเลประเภทใด?', options: ['โค้งทะเล (Sea arch)', 'โขดทะเล (Sea stack)', 'สันดอนจะงอยทราย (Sand spit)', 'ลานตะพักคลื่นสร้าง (Wave-built terrace)'], answer: 1, image: '', exp: 'โขดทะเล (Sea stack) เกิดเมื่อโค้งทะเลถูกกัดเซาะจนส่วนบนพังทลาย เหลือแท่งหินตั้งโดดเดี่ยวแยกจากแผ่นดิน' },
+      { id: 'FB15', zone: '3.4', q: 'สันทรายที่เกิดจากการสะสมตัวของตะกอนจนเชื่อมระหว่างเกาะกับแผ่นดินใหญ่เรียกว่าอะไร?', options: ['สันดอนจะงอยทราย (Sand spit)', 'สันทรายเชื่อมเกาะ (Tombolo)', 'หาดกรวด (Shingle beach)', 'ชะวากทะเล (Estuary)'], answer: 1, image: '', exp: 'สันทรายเชื่อมเกาะ (Tombolo) คือแนวสันทรายที่สะสมตัวเชื่อมเกาะกับแผ่นดิน หรือเชื่อมระหว่างเกาะกับเกาะ' },
+      { id: 'FB16', zone: '3.4', q: 'กระแสน้ำที่ไหลตีกลับออกจากชายหาดสู่ทะเลอย่างรุนแรงเป็นแนวแคบๆ ซึ่งเป็นอันตรายต่อนักว่ายน้ำเรียกว่าอะไร?', options: ['กระแสน้ำขนานฝั่ง (Longshore current)', 'กระแสน้ำฉุดออกหาด (Rip current)', 'คลื่นซัดหาด (Swash)', 'กระแสน้ำอุ่น'], answer: 1, image: '', exp: 'กระแสน้ำฉุดออกหาด (Rip current) เกิดจากคลื่นถอยกลับที่รุนแรงและไหลตีกลับออกสู่ทะเล' },
+      { id: 'FB17', zone: '3.5', q: 'การที่ลมพัดพาตะกอนทรายให้เคลื่อนที่ด้วยการ "กระโดดเป็นช่วงๆ" เหนือพื้นดินเรียกว่าอะไร?', options: ['Suspension', 'Saltation', 'Creep', 'Solution'], answer: 1, image: '', exp: 'Saltation คือการกระโดดเป็นช่วงๆ ของเม็ดทรายเมื่อถูกลมพัด ซึ่งสามารถกระแทกให้กรวดขนาดใหญ่กว่าเกิดการคืบคลาน (Creep) ได้' },
+      { id: 'FB18', zone: '3.5', q: 'แอ่งที่เกิดจากลมพัดยกและหอบเอาตะกอนทรายที่แห้งและเกาะกันหลวมๆ ออกไปจนพื้นดินลดระดับลงเรียกว่าอะไร?', options: ['แอ่งลมหอบ (Blowout)', 'กุมภลักษณ์ (Pothole)', 'หลุมยุบ (Sinkhole)', 'หุบจมน้ำ (Ria)'], answer: 0, image: '', exp: 'แอ่งลมหอบ (Blowout) เป็นภูมิลักษณ์จากการกร่อนโดยลมที่พบมากในพื้นที่แห้งแล้งและทะเลทราย' },
+      { id: 'FB19', zone: '3.5', q: 'ดินตะกอนละเอียดขนาดทรายแป้งที่ลมพัดมาสะสมตัวจนเป็นชั้นหนา เช่น แถบแม่น้ำหวางเหอ เรียกว่าอะไร?', options: ['ดินลมหอบ (Loess)', 'ลานกรวดทะเลทราย (Desert pavement)', 'ตะกอนธารน้ำแข็ง (Till)', 'ดินกรดกำมะถัน'], answer: 0, image: '', exp: 'ดินลมหอบ (Loess) มีความร่วนซุยมาก เหมาะแก่การเพาะปลูก พบมากแถบแม่น้ำหวางเหอและรอบ ม.ขอนแก่น' },
+      { id: 'FB20', zone: '3.5', q: 'การพัดกราด (Deflation) ในเขตแห้งแล้งทำให้ตะกอนละเอียดถูกพัดไป เหลือตะกอนหยาบปกคลุมพื้นผิวเรียกว่าอะไร?', options: ['ลานกรวดทะเลทราย (Desert pavement)', 'เนินทราย (Sand dune)', 'บาฮาดา (Bajada)', 'พื้นที่ปรับราบ (Peneplain)'], answer: 0, image: '', exp: 'ลานกรวดทะเลทราย (Desert pavement) เกิดจากลมพัดเอาตะกอนทรายละเอียดออกไป เหลือกรวดหินหยาบปิดทับผิวพื้น' },
+      { id: 'FB21', zone: '3.6', q: 'หุบธารน้ำแข็งจมน้ำที่มีลักษณะแคบ ยาว และมีผนังหุบเขาสูงชัน เช่น ในประเทศนอร์เวย์ เรียกว่าอะไร?', options: ['ฟยอร์ด (Fjord)', 'รีอา (Ria)', 'ชะวากทะเล (Estuary)', 'บาฮาดา (Bajada)'], answer: 0, image: '', exp: 'ฟยอร์ด (Fjord) คือหุบธารน้ำแข็งจมน้ำ (Drowned glaciated valley) ซึ่งเป็นชายฝั่งจมตัวชนิดหนึ่ง' },
+      { id: 'FB22', zone: '3.6', q: 'การเคลื่อนที่ของธารน้ำแข็งลงมาตามหุบเขา จะกัดกร่อนและครูดถูจนเกิดหุบเขาที่มีลักษณะหน้าตัดเป็นรูปใด?', options: ['รูปตัว V (V-shaped valley)', 'รูปตัว U (U-shaped valley)', 'รูปตัว L (L-shaped valley)', 'รูปสี่เหลี่ยมผืนผ้า'], answer: 1, image: '', exp: 'ธารน้ำแข็งกัดกร่อนทั้งแนวดิ่งและแนวข้างอย่างรุนแรง ทำให้เกิดหุบเขารูปตัว U (U-shaped valley)' },
+      { id: 'FB23', zone: '3.6', q: 'ก้อนหินขนาดใหญ่ที่ธารน้ำแข็งพัดพามาตกสะสมในพื้นที่อื่นซึ่งมีชนิดหินต่างจากหินดานในท้องถิ่นเรียกว่าอะไร?', options: ['หินพลัดถิ่น (Erratics)', 'แป้งหิน (Rock flour)', 'กุมภลักษณ์ (Pothole)', 'โขดทะเล (Sea stack)'], answer: 0, image: '', exp: 'หินพลัดถิ่น (Erratics) เป็นหินขนาดใหญ่ในตะกอนธารน้ำแข็ง (Till) ที่แสดงว่าถูกพัดพามาจากแหล่งกำเนิดภายนอก' },
+      { id: 'FB24', zone: '3.6', q: 'ส่วนยอดของธารน้ำแข็งที่มีหิมะตกสะสมตัวมากกว่าการละลายเรียกว่าเขตใด?', options: ['เขตการสะสม (Zone of accumulation)', 'เขตการเสียดกร่อน (Zone of ablation)', 'เขตสัมผัสอากาศ (Aeration zone)', 'เขตอับฝน (Rainshadow)'], answer: 0, image: '', exp: 'เขตการสะสม (Zone of accumulation) อยู่ด้านบนของธารน้ำแข็ง ส่วนด้านล่างที่ละลายมากกว่าเรียกว่าเขตการเสียดกร่อน (Zone of ablation)' }
+    ];
+
+    let allK1Quizzes = [], topic3Quizzes = [], activeQuizPool = [...FALLBACK_QUIZZES];
+    let quizSourceLabel = 'คลังข้อสอบสำรอง (24 ข้อ)';
+    let shuffledDeck = [];
+
+    function inferZoneFromText(text) {
+      const t = text.toLowerCase();
+      if (/ธารน้ำแข็ง|glacier|fjord|ฟยอร์ด|u-shaped|cirque|moraine|till|erratic|แป้งหิน/.test(t)) return '3.6';
+      if (/ลม|ทะเลทราย|dune|เนินทราย|blowout|แอ่งลมหอบ|loess|saltation|ลานกรวด|deflation/.test(t)) return '3.5';
+      if (/ทะเล|คลื่น|ชายฝั่ง|swash|backwash|sea stack|เขาตาปู|spit|tombolo|rip current|หัวแหลม|sea arch/.test(t)) return '3.4';
+      if (/น้ำใต้ดิน|บาดาล|ถ้ำ|หินงอก|หินย้อย|หลุมยุบ|sinkhole|คาสต์|karst|บลูโฮล|aquifer/.test(t)) return '3.3';
+      if (/แม่น้ำ|ลำธาร|กุมภลักษณ์|pothole|สามพันโบก|meander|คดเคี้ยว|oxbow|alluvial|รูปพัด|ประสานสาย|แย่งน้ำ/.test(t)) return '3.2';
+      return '3.1';
+    }
+
+    function parseCSV(text) {
+      const rows = []; let row = [], field = '', inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i], next = text[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') { field += '"'; i++; }
+          else if (ch === '"') inQuotes = false;
+          else field += ch;
+        } else {
+          if (ch === '"') inQuotes = true;
+          else if (ch === ',') { row.push(field); field = ''; }
+          else if (ch === '\r' && next === '\n') { row.push(field); rows.push(row); row = []; field = ''; i++; }
+          else if (ch === '\n' || ch === '\r') { row.push(field); rows.push(row); row = []; field = ''; }
+          else field += ch;
+        }
+      }
+      if (field.length > 0 || row.length > 0) { row.push(field); rows.push(row); }
+      return rows;
+    }
+
+    function isTopic3Question(qObj) {
+      const combined = `${qObj.q} ${qObj.options.join(' ')} ${qObj.exp}`.toLowerCase();
+      const hasInclude = INCLUDE_KEYWORDS.some(k => combined.includes(k.toLowerCase()));
+      const hasExclude = EXCLUDE_KEYWORDS.some(k => combined.includes(k.toLowerCase()));
+      if (hasInclude) {
+        if (hasExclude) {
+          return ['กุมภลักษณ์', 'pothole', 'meander', 'oxbow', 'delta', 'alluvial', 'karst', 'sinkhole', 'sea stack', 'tombolo', 'spit', 'fjord', 'dune', 'blowout', 'glacier', 'u-shaped', 'สามพันโบก', 'เขาตาปู', 'เนินทราย', 'ธารน้ำแข็ง', 'ร่องลึกก้นสมุทร', 'ร่องลึกใต้สมุทร'].some(k => combined.includes(k));
+        }
+        return true;
+      }
+      return false;
+    }
+
+    async function loadQuizzesFromSheet() {
+      const dot = document.getElementById('sheet-status-dot');
+      const txt = document.getElementById('sheet-status-text');
+      let csvText = null;
+      for (const url of SHEET_URLS) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) {
+            const t = await res.text();
+            if (t && t.length > 100 && t.includes(',')) { csvText = t; break; }
+          }
+        } catch (e) { console.warn('Sheet fetch error:', e); }
+      }
+
+      if (!csvText) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        allK1Quizzes = [...FALLBACK_QUIZZES];
+        topic3Quizzes = [...FALLBACK_QUIZZES];
+        applyQuizFilterMode();
+        return;
+      }
+
+      const rows = parseCSV(csvText);
+      const headers = rows[0].map(h => h.trim());
+      const idx = name => headers.findIndex(h => h.toLowerCase() === name.toLowerCase());
+      const iID = idx('ID'), iType = idx('Type'), iQ = idx('Questions');
+      const iA = idx('A'), iB = idx('B'), iC = idx('C'), iD = idx('D');
+      const iAns = idx('Answer'), iImg = idx('Url รูปภาพ'), iExp = idx('Explanation');
+      const iCat = idx('Category'), iInd = idx('Indicator');
+      const ansMap = { A: 0, B: 1, C: 2, D: 3 };
+      const parsedK1 = [];
+
+      for (let r = 1; r < rows.length; r++) {
+        const cols = rows[r];
+        if (!cols || cols.length < 9) continue;
+        const cat = (cols[iCat] || '').trim(), ind = (cols[iInd] || '').trim();
+        const type = (cols[iType] || '').trim().toLowerCase();
+        const ansStr = (cols[iAns] || '').trim().toUpperCase();
+        const qText = (cols[iQ] || '').trim();
+        const opts = [cols[iA], cols[iB], cols[iC], cols[iD]].map(x => (x || '').trim());
+        if (!(cat.includes('ก1') || ind === 'ก1') || type !== 'single') continue;
+        if (!qText || opts.some(o => !o) || !(ansStr in ansMap)) continue;
+        const expText = (iExp >= 0 && cols[iExp] ? cols[iExp].trim() : 'อ้างอิงตำราภูมิศาสตร์กายภาพ สอวน.');
+        parsedK1.push({
+          id: (cols[iID] || `S${r}`).trim(),
+          zone: inferZoneFromText(`${qText} ${opts.join(' ')} ${expText}`),
+          q: qText, options: opts, answer: ansMap[ansStr],
+          image: (iImg >= 0 && cols[iImg] ? cols[iImg].trim() : ''),
+          exp: expText
+        });
+      }
+
+      if (parsedK1.length > 0) {
+        allK1Quizzes = parsedK1;
+        const filtered3 = parsedK1.filter(isTopic3Question);
+        topic3Quizzes = filtered3.length >= 6 ? filtered3 : [...filtered3, ...FALLBACK_QUIZZES];
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+      } else {
+        allK1Quizzes = [...FALLBACK_QUIZZES];
+        topic3Quizzes = [...FALLBACK_QUIZZES];
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+      }
+      applyQuizFilterMode();
+    }
+
+    function applyQuizFilterMode() {
+      const mode = document.getElementById('quiz-filter-mode').value;
+      const txt = document.getElementById('sheet-status-text');
+      if (mode === 'all_k1') {
+        activeQuizPool = allK1Quizzes.length ? [...allK1Quizzes] : [...FALLBACK_QUIZZES];
+        quizSourceLabel = `หมวด ก1 ทั้งหมด (${activeQuizPool.length} ข้อ)`;
+      } else {
+        activeQuizPool = topic3Quizzes.length ? [...topic3Quizzes] : [...FALLBACK_QUIZZES];
+        quizSourceLabel = `เรื่อง 3. ภูมิลักษณ์พื้นผิวโลก (${activeQuizPool.length} ข้อ)`;
+      }
+      txt.textContent = `พร้อมใช้งาน: ${quizSourceLabel}`;
+      refillShuffleDeck();
+    }
+
+    function refillShuffleDeck() {
+      shuffledDeck = activeQuizPool.map((_, i) => i);
+      for (let i = shuffledDeck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffledDeck[i], shuffledDeck[j]] = [shuffledDeck[j], shuffledDeck[i]];
+      }
+    }
+
+    function drawNextQuiz() {
+      if (shuffledDeck.length === 0) refillShuffleDeck();
+      return activeQuizPool[shuffledDeck.pop()] || FALLBACK_QUIZZES[0];
+    }
+
+    /* =========================================================================
+       5. GAME STATE & ANALYTICS
+    ========================================================================= */
+    const state = {
+      mode: 'local', // 'local' | 'online'
+      roomCode: null,
+      isHost: false,
+      isSpectator: false,
+      myPlayerId: null,
+      unsubRoom: null,
+      lastSyncedActionId: 0,
+      lastEffectId: 0,
+      lastTurnNotified: -1,
+      quizStealEnabled: true,
+
+      players: [],
+      tilesOwnership: {}, // tileId -> { ownerId, level }
+      currentTurnIndex: 0,
+      round: 1,
+      maxRounds: 15,
+      phase: 'lobby', // 'lobby' | 'playing' | 'quiz' | 'ended'
+      activeQuiz: null,
+      logs: [],
+      analytics: [], // { ts, playerName, quizId, zone, question, correct }
+      isAnimating: false,
+      cameraMode: 'iso',
+    };
+
+    /* =========================================================================
+       6. THREE.JS 3D SCENE + DYNAMIC GEO-EFFECTS + RAYCASTER
+    ========================================================================= */
+    let scene, camera, renderer, controls;
+    const tilePositions = [], tileMeshes = [], ownerMarkers = {}, playerTokens = [], diceMeshes = [];
+    let diceAnim = null;
+    let activeGeoEffect = null;
+    let cameraShakeEnd = 0;
+    const TILE_SIZE = 2.6, TILE_GAP = 0.08, STEP = TILE_SIZE + TILE_GAP;
+
+    function getTileCoords(index) {
+      let gx = 0, gz = 0;
+      if (index <= 6) { gx = 3 - index; gz = 3; }
+      else if (index <= 12) { gx = -3; gz = 3 - (index - 6); }
+      else if (index <= 18) { gx = -3 + (index - 12); gz = -3; }
+      else { gx = 3; gz = -3 + (index - 18); }
+      return new THREE.Vector3(gx * STEP, 0, gz * STEP);
+    }
+
+    function createTileTexture(tile) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, 248, 248);
+
+      const headerColor = tile.zone ? ZONES[tile.zone].color : tile.color;
+      ctx.fillStyle = headerColor; ctx.fillRect(8, 8, 240, 56);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 21px Sarabun, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(tile.zone ? ZONES[tile.zone].name : (tile.type === 'start' ? 'START' : tile.type === 'event' ? 'EVENT' : 'SPECIAL'), 128, 36);
+
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 24px Sarabun, sans-serif';
+      if (tile.name.length > 13) {
+        const mid = Math.ceil(tile.name.length / 2);
+        ctx.fillText(tile.name.slice(0, mid), 128, 120);
+        ctx.fillText(tile.name.slice(mid), 128, 152);
+      } else {
+        ctx.fillText(tile.name, 128, 136);
+      }
+
+      ctx.fillStyle = tile.type === 'prop' ? '#0369a1' : '#ea580c';
+      ctx.font = 'bold 24px Sarabun, sans-serif';
+      ctx.fillText(tile.type === 'prop' ? `${tile.price.toLocaleString()} G` : tile.sub, 128, 214);
+
+      const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4; return tex;
+    }
+
+    function createCenterBoardTexture() {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createRadialGradient(512, 512, 60, 512, 512, 600);
+      grad.addColorStop(0, '#1e3a5f'); grad.addColorStop(0.6, '#0f2544'); grad.addColorStop(1, '#09162b');
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, 1024, 1024);
+
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)'; ctx.lineWidth = 3;
+      for (let r = 100; r <= 460; r += 45) { ctx.beginPath(); ctx.arc(512, 512, r, 0, Math.PI * 2); ctx.stroke(); }
+
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(512, 220); ctx.lineTo(548, 476); ctx.lineTo(804, 512); ctx.lineTo(548, 548);
+      ctx.lineTo(512, 804); ctx.lineTo(476, 548); ctx.lineTo(220, 512); ctx.lineTo(476, 476);
+      ctx.closePath(); ctx.fill();
+
+      ctx.fillStyle = '#f8fafc'; ctx.font = '800 72px Prompt, Sarabun, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('GEOPOLY 3D', 512, 330);
+      ctx.fillStyle = '#38bdf8'; ctx.font = '700 40px Prompt, Sarabun, sans-serif';
+      ctx.fillText('ภูมิลักษณ์พื้นผิวโลก', 512, 405);
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.78)'; ctx.font = '600 26px Sarabun, sans-serif';
+      ctx.fillText('CLASSROOM PRO EDITION • สอวน. หน้า 30–60', 512, 690);
+
+      const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4; return tex;
+    }
+
+    function createLandformMiniModel(modelType) {
+      const group = new THREE.Group();
+      const matRock = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.85 });
+      const matGrass = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.8 });
+      const matWater = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.2, metalness: 0.1 });
+      const matSand = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.9 });
+      const matIce = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.25, metalness: 0.1 });
+
+      if (modelType === 'plateau') {
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.65, 0.45, 7), matRock); b.position.y = 0.22;
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.08, 7), matGrass); cap.position.y = 0.46;
+        group.add(b, cap);
+      } else if (modelType === 'delta' || modelType === 'fan') {
+        const fan = new THREE.Mesh(new THREE.ConeGeometry(0.65, 0.22, 6), modelType === 'delta' ? matGrass : matSand); fan.position.y = 0.11;
+        const riv = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.9), matWater); riv.position.y = 0.2;
+        group.add(fan, riv);
+      } else if (modelType === 'trench' || modelType === 'bluehole') {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.12, 8, 16), modelType === 'bluehole' ? matWater : matRock);
+        ring.rotation.x = Math.PI / 2; ring.position.y = 0.1;
+        const hole = new THREE.Mesh(new THREE.CircleGeometry(0.36, 16), new THREE.MeshBasicMaterial({ color: 0x020617 }));
+        hole.rotation.x = -Math.PI / 2; hole.position.y = 0.06;
+        group.add(ring, hole);
+      } else if (modelType === 'seastack' || modelType === 'headland') {
+        const sea = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 12), matWater); sea.position.y = 0.04;
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.14, 0.72, 6), matRock); st.position.y = 0.4;
+        group.add(sea, st);
+      } else if (modelType === 'dune' || modelType === 'pavement') {
+        const d1 = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), matSand);
+        d1.scale.set(1.2, 0.55, 0.8); d1.position.set(-0.1, 0.02, 0);
+        const d2 = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), matSand);
+        d2.scale.set(1.1, 0.5, 0.7); d2.position.set(0.25, 0.02, 0.15);
+        group.add(d1, d2);
+      } else if (modelType === 'fjord' || modelType === 'uvalley') {
+        const m1 = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.8, 5), matIce); m1.position.set(-0.35, 0.4, 0);
+        const m2 = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.75, 5), matIce); m2.position.set(0.35, 0.37, 0);
+        const w = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.85), matWater); w.position.y = 0.05;
+        group.add(m1, m2, w);
+      } else if (modelType === 'cave') {
+        const dome = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), matRock);
+        dome.scale.set(1.1, 0.8, 0.9); dome.position.y = 0.32;
+        group.add(dome);
+      } else {
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.55, 0.16, 10), matWater); b.position.y = 0.08;
+        const h = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.45, 6), matGrass); h.position.set(0.22, 0.25, -0.15);
+        group.add(b, h);
+      }
+      group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      return group;
+    }
+
+    function createDiceFaceTexture(num) {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, 120, 120);
+      const pips = { 1:[[64,64]], 2:[[34,34],[94,94]], 3:[[34,34],[64,64],[94,94]], 4:[[34,34],[94,34],[34,94],[94,94]], 5:[[34,34],[94,34],[64,64],[34,94],[94,94]], 6:[[34,30],[94,30],[34,64],[94,64],[34,98],[94,98]] };
+      ctx.fillStyle = num === 1 ? '#dc2626' : '#0f172a';
+      pips[num].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.fill(); });
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createDiceMesh() {
+      const materials = [2, 5, 1, 6, 3, 4].map(v => new THREE.MeshStandardMaterial({ map: createDiceFaceTexture(v), roughness: 0.35 }));
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.15, 1.15), materials);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    function getDiceRotationForValue(val) {
+      const m = { 1:[0,0,0], 6:[Math.PI,0,0], 2:[0,0,Math.PI/2], 5:[0,0,-Math.PI/2], 3:[-Math.PI/2,0,0], 4:[Math.PI/2,0,0] };
+      const [x,y,z] = m[val] || [0,0,0];
+      return new THREE.Euler(x, y, z);
+    }
+
+    // Dynamic 3D Geo-Effects (3.5 seconds)
+    function trigger3DGeoEffect(kind) {
+      if (activeGeoEffect && activeGeoEffect.obj) {
+        scene.remove(activeGeoEffect.obj);
+      }
+      sfx.geoEffect(kind);
+      const start = performance.now();
+      const duration = 3500;
+      const group = new THREE.Group();
+
+      if (kind === 'sandstorm' || kind === 'snow') {
+        const count = 320;
+        const geom = new THREE.BufferGeometry();
+        const pos = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          pos[i * 3] = (Math.random() - 0.5) * 24;
+          pos[i * 3 + 1] = Math.random() * 10 + 0.5;
+          pos[i * 3 + 2] = (Math.random() - 0.5) * 24;
+        }
+        geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const mat = new THREE.PointsMaterial({
+          color: kind === 'sandstorm' ? 0xf59e0b : 0xe0f2fe,
+          size: kind === 'sandstorm' ? 0.32 : 0.28,
+          transparent: true, opacity: 0.9
+        });
+        const pts = new THREE.Points(geom, mat);
+        group.add(pts);
+        scene.add(group);
+        activeGeoEffect = {
+          obj: group, start, duration,
+          update(now) {
+            const p = geom.attributes.position.array;
+            for (let i = 0; i < count; i++) {
+              if (kind === 'sandstorm') {
+                p[i * 3] += 0.28; if (p[i * 3] > 12) p[i * 3] = -12;
+                p[i * 3 + 2] += Math.sin(now * 0.005 + i) * 0.06;
+              } else {
+                p[i * 3 + 1] -= 0.07; if (p[i * 3 + 1] < 0.2) p[i * 3 + 1] = 10;
+                p[i * 3] += Math.sin(now * 0.003 + i) * 0.03;
+              }
+            }
+            geom.attributes.position.needsUpdate = true;
+          }
+        };
+      } else if (kind === 'wave') {
+        const geom = new THREE.PlaneGeometry(24, 24, 28, 28);
+        geom.rotateX(-Math.PI / 2);
+        const mat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.42, roughness: 0.15, side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(geom, mat);
+        mesh.position.y = 0.55;
+        group.add(mesh);
+        scene.add(group);
+        activeGeoEffect = {
+          obj: group, start, duration,
+          update(now) {
+            const pos = geom.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+              const x = pos.getX(i), z = pos.getZ(i);
+              pos.setY(i, Math.sin(x * 0.5 + now * 0.008) * 0.45 + Math.cos(z * 0.4 + now * 0.006) * 0.25);
+            }
+            pos.needsUpdate = true;
+          }
+        };
+      } else if (kind === 'piracy') {
+        const pA = tilePositions[7], pB = tilePositions[11];
+        const curve = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(pA.x, 0.8, pA.z),
+          new THREE.Vector3(0, 5.5, 0),
+          new THREE.Vector3(pB.x, 0.8, pB.z)
+        );
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.18, 8, false), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 }));
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 16), new THREE.MeshBasicMaterial({ color: 0xbae6fd }));
+        group.add(tube, orb);
+        scene.add(group);
+        activeGeoEffect = {
+          obj: group, start, duration,
+          update(now) {
+            const t = ((now - start) % 1000) / 1000;
+            orb.position.copy(curve.getPoint(t));
+          }
+        };
+      } else if (kind === 'sinkhole') {
+        cameraShakeEnd = start + 900;
+        const sPos = tilePositions[6];
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 1.0, 32), new THREE.MeshBasicMaterial({ color: 0xc026d3, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(sPos.x, 0.4, sPos.z);
+        group.add(ring);
+        scene.add(group);
+        activeGeoEffect = {
+          obj: group, start, duration,
+          update(now) {
+            const t = (now - start) / duration;
+            const sc = 1 + t * 10;
+            ring.scale.set(sc, sc, 1);
+            ring.material.opacity = Math.max(0, 1 - t);
+          }
+        };
+      }
+    }
+
+    function init3DScene() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x070d1f);
+      scene.fog = new THREE.FogExp2(0x070d1f, 0.013);
+
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 150);
+      camera.position.set(0, 22, 21);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true; controls.dampingFactor = 0.06;
+      controls.maxPolarAngle = Math.PI / 2.2;
+      controls.minDistance = 11; controls.maxDistance = 42;
+
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.55));
+      scene.add(new THREE.HemisphereLight(0xbae6fd, 0x1e293b, 0.55));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.95);
+      dirLight.position.set(14, 26, 16); dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048; dirLight.shadow.mapSize.height = 2048;
+      const d = 16;
+      dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      const table = new THREE.Mesh(new THREE.BoxGeometry(22.5, 1.2, 22.5), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7, metalness: 0.15 }));
+      table.position.y = -0.85; table.receiveShadow = true; scene.add(table);
+
+      const centerSize = 5 * STEP - TILE_GAP;
+      const centerMesh = new THREE.Mesh(new THREE.BoxGeometry(centerSize, 0.4, centerSize), new THREE.MeshStandardMaterial({ map: createCenterBoardTexture(), roughness: 0.6 }));
+      centerMesh.position.y = -0.15; centerMesh.receiveShadow = true; scene.add(centerMesh);
+
+      BOARD_TILES.forEach((tile, idx) => {
+        const pos = getTileCoords(idx);
+        tilePositions.push(pos);
+        const topMat = new THREE.MeshStandardMaterial({ map: createTileTexture(tile), roughness: 0.55 });
+        const sideMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE, 0.45, TILE_SIZE), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+        mesh.position.set(pos.x, -0.1, pos.z); mesh.receiveShadow = true; mesh.castShadow = true;
+        mesh.userData = { tileId: tile.id };
+        scene.add(mesh);
+        tileMeshes.push(mesh);
+
+        if (tile.type === 'prop') {
+          const mini = createLandformMiniModel(tile.model);
+          const outX = Math.sign(pos.x) * (Math.abs(pos.x) > 6 ? 0.75 : 0);
+          const outZ = Math.sign(pos.z) * (Math.abs(pos.z) > 6 ? 0.75 : 0);
+          mini.position.set(pos.x + outX, 0.12, pos.z + outZ);
+          mini.scale.setScalar(0.62);
+          scene.add(mini);
+        }
+      });
+
+      for (let i = 0; i < 2; i++) {
+        const die = createDiceMesh();
+        die.position.set(i === 0 ? -1.35 : 1.35, 0.65, 0);
+        scene.add(die);
+        diceMeshes.push(die);
+      }
+
+      // Raycaster for Interactive Landform Codex (distinguish click vs drag)
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let downPos = { x: 0, y: 0 };
+      renderer.domElement.addEventListener('pointerdown', e => { downPos = { x: e.clientX, y: e.clientY }; });
+      renderer.domElement.addEventListener('pointerup', e => {
+        const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+        if (dist > 6) return; // Was dragging camera
+        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(tileMeshes);
+        if (hits.length > 0) {
+          const tid = hits[0].object.userData.tileId;
+          const tile = BOARD_TILES[tid];
+          if (tile && tile.type === 'prop') openCodexModal(tid);
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function setCameraPreset(preset) {
+      state.cameraMode = preset;
+      document.querySelectorAll('.cam-preset-btn').forEach(b => {
+        const active = b.dataset.cam === preset;
+        b.className = `cam-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${active ? 'bg-sky-500/35 text-sky-200' : 'text-slate-300 hover:bg-slate-700/80'}`;
+      });
+      if (preset === 'iso' || preset === 'reset') {
+        camera.position.set(0, 22, 21); controls.target.set(0, 0, 0); controls.update();
+      } else if (preset === 'top') {
+        camera.position.set(0, 31, 0.5); controls.target.set(0, 0, 0); controls.update();
+      }
+    }
+
+    function getTokenSlotPosition(tileIdx, playerIdx) {
+      const base = tilePositions[tileIdx] || new THREE.Vector3();
+      const offsets = [[-0.45,-0.45],[0.45,-0.45],[-0.45,0.45],[0.45,0.45]];
+      const [ox, oz] = offsets[playerIdx % 4];
+      return new THREE.Vector3(base.x + ox, 0.14, base.z + oz);
+    }
+
+    function rebuildPlayerTokens3D() {
+      playerTokens.forEach(t => scene.remove(t));
+      playerTokens.length = 0;
+      state.players.forEach((p, idx) => {
+        const group = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({ color: p.colorThree, roughness: 0.25, metalness: 0.35 });
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.22, 16), mat); base.position.y = 0.11;
+        const body = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.75, 16), mat); body.position.y = 0.55;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), mat); head.position.y = 0.98;
+        group.add(base, body, head);
+        group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        group.position.copy(getTokenSlotPosition(p.pos || 0, idx));
+        scene.add(group);
+        playerTokens.push(group);
+      });
+    }
+
+    function syncAllOwnerMarkers3D() {
+      Object.keys(ownerMarkers).forEach(tid => { scene.remove(ownerMarkers[tid]); delete ownerMarkers[tid]; });
+      Object.entries(state.tilesOwnership).forEach(([tid, info]) => {
+        const tileId = Number(tid);
+        const owner = state.players.find(p => p.id === info.ownerId);
+        if (!owner) return;
+        const pos = tilePositions[tileId];
+        const group = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({ color: owner.colorThree, roughness: 0.3, metalness: 0.2 });
+
+        const ring = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE - 0.15, 0.08, TILE_SIZE - 0.15), new THREE.MeshBasicMaterial({ color: owner.colorThree, wireframe: true }));
+        ring.position.y = 0.16; group.add(ring);
+
+        const inX = -Math.sign(pos.x) * (Math.abs(pos.x) > 6 ? 0.75 : 0);
+        const inZ = -Math.sign(pos.z) * (Math.abs(pos.z) > 6 ? 0.75 : 0);
+        if (info.level === 0) {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 8), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })); pole.position.set(inX, 0.48, inZ);
+          const flag = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.04), mat); flag.position.set(inX + 0.16, 0.72, inZ);
+          group.add(pole, flag);
+        } else if (info.level === 1) {
+          const tent = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.5, 4), mat); tent.position.set(inX, 0.38, inZ); group.add(tent);
+        } else if (info.level === 2) {
+          const bldg = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.55), mat); bldg.position.set(inX, 0.4, inZ);
+          const roof = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.28, 4), new THREE.MeshStandardMaterial({ color: 0xf8fafc })); roof.rotation.y = Math.PI / 4; roof.position.set(inX, 0.8, inZ);
+          group.add(bldg, roof);
+        } else {
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.45, 12), mat); base.position.set(inX, 0.35, inZ);
+          const dome = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.4, roughness: 0.2 })); dome.position.set(inX, 0.56, inZ);
+          group.add(base, dome);
+        }
+        group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        group.position.set(pos.x, 0, pos.z);
+        scene.add(group);
+        ownerMarkers[tileId] = group;
+      });
+    }
+
+    function animateDiceRoll(d1, d2) {
+      return new Promise(resolve => {
+        sfx.diceRoll();
+        const duration = 780, start = performance.now();
+        const t1 = getDiceRotationForValue(d1), t2 = getDiceRotationForValue(d2);
+        diceAnim = {
+          update(now) {
+            const t = Math.min((now - start) / duration, 1);
+            const ease = 1 - Math.pow(1 - t, 3);
+            const bounce = Math.abs(Math.sin(t * Math.PI * 2.5)) * (1 - t) * 3.8;
+            diceMeshes[0].position.set(-1.35, 0.65 + bounce, Math.sin(t * Math.PI) * 0.6);
+            diceMeshes[1].position.set(1.35, 0.65 + bounce, -Math.sin(t * Math.PI) * 0.6);
+            const spin = (1 - ease) * Math.PI * 6;
+            diceMeshes[0].rotation.set(t1.x + spin, t1.y + spin * 0.8, t1.z);
+            diceMeshes[1].rotation.set(t2.x + spin * 0.9, t2.y - spin, t2.z);
+            if (t >= 1) {
+              diceMeshes[0].position.set(-1.35, 0.65, 0); diceMeshes[1].position.set(1.35, 0.65, 0);
+              diceMeshes[0].rotation.copy(t1); diceMeshes[1].rotation.copy(t2);
+              diceAnim = null; resolve();
+            }
+          }
+        };
+      });
+    }
+
+    function animateTokenHop(playerIdx, fromTile, toTile) {
+      return new Promise(resolve => {
+        const token = playerTokens[playerIdx];
+        if (!token) { resolve(); return; }
+        sfx.hop();
+        const sPos = getTokenSlotPosition(fromTile, playerIdx);
+        const ePos = getTokenSlotPosition(toTile, playerIdx);
+        const duration = 190, start = performance.now();
+        function step(now) {
+          const t = Math.min((now - start) / duration, 1);
+          token.position.lerpVectors(sPos, ePos, t);
+          token.position.y = 0.14 + Math.sin(t * Math.PI) * 1.05;
+          if (t < 1) requestAnimationFrame(step);
+          else { token.position.copy(ePos); resolve(); }
+        }
+        requestAnimationFrame(step);
+      });
+    }
+
+    function animateLoop(now) {
+      requestAnimationFrame(animateLoop);
+      if (diceAnim) diceAnim.update(now);
+      if (activeGeoEffect) {
+        if (now - activeGeoEffect.start < activeGeoEffect.duration) activeGeoEffect.update(now);
+        else { scene.remove(activeGeoEffect.obj); activeGeoEffect = null; }
+      }
+      if (now < cameraShakeEnd) {
+        camera.position.x += (Math.random() - 0.5) * 0.25;
+        camera.position.y += (Math.random() - 0.5) * 0.25;
+      }
+      if (state.cameraMode === 'follow' && playerTokens[state.currentTurnIndex]) {
+        const tp = playerTokens[state.currentTurnIndex].position;
+        controls.target.lerp(tp, 0.08);
+      }
+      if (controls) controls.update();
+      if (renderer && scene && camera) renderer.render(scene, camera);
+    }
+
+    /* =========================================================================
+       7. QR CODE, CODEX, ANALYTICS & UI HELPERS
+    ========================================================================= */
+    function renderQRCode(containerId, text) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      el.innerHTML = '';
+      try {
+        if (typeof QRCode !== 'undefined') {
+          new QRCode(el, { text, width: 168, height: 168, colorDark: '#0f172a', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+        } else {
+          el.innerHTML = `<div class="text-xs text-slate-600 p-4">QR พร้อมใช้งานผ่านลิงก์:<br/>${text}</div>`;
+        }
+      } catch (e) {
+        el.innerHTML = `<div class="text-xs text-slate-600 p-4">รหัสห้อง: ${state.roomCode}</div>`;
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(msg, ms = 2600) {
+      const el = document.getElementById('toast-banner');
+      el.textContent = msg;
+      el.classList.remove('opacity-0'); el.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.classList.remove('opacity-100'); el.classList.add('opacity-0'); }, ms);
+    }
+
+    function copyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+    }
+
+    function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    function openActionModal(html) {
+      document.getElementById('action-modal-content').innerHTML = html;
+      const m = document.getElementById('action-modal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function closeActionModal() {
+      const m = document.getElementById('action-modal');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+
+    function openCodexModal(focusTileId = null) {
+      const body = document.getElementById('codex-body');
+      const props = BOARD_TILES.filter(t => t.type === 'prop');
+      const items = focusTileId !== null ? props.filter(t => t.id === focusTileId) : props;
+      body.innerHTML = (focusTileId !== null ? `<button id="btn-codex-all" class="mb-2 px-3 py-1.5 rounded-xl bg-sky-500/25 border border-sky-400/35 text-xs font-bold text-sky-200">📚 ดูภูมิลักษณ์ทั้งหมด (20 แห่ง)</button>` : '') +
+        items.map(t => `
+          <div class="bg-slate-900/75 border border-white/10 rounded-2xl p-4 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white" style="background:${ZONES[t.zone].color}">${ZONES[t.zone].name}</span>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">⚙️ ${t.process}</span>
+            </div>
+            <div>
+              <h4 class="text-base font-extrabold text-white">${t.name} <span class="text-sky-300 font-semibold text-sm">(${t.en})</span></h4>
+              <div class="text-xs text-emerald-300 mt-0.5">📍 ตัวอย่างจริง: ${t.place}</div>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">${t.desc}</p>
+            <div class="text-[11px] text-slate-400 bg-slate-950/60 rounded-xl px-3 py-1.5">🔑 คำศัพท์ออกสอบ: <span class="text-sky-200 font-semibold">${t.keywords}</span></div>
+          </div>
+        `).join('');
+      const allBtn = document.getElementById('btn-codex-all');
+      if (allBtn) allBtn.onclick = () => openCodexModal(null);
+      const m = document.getElementById('codex-modal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    function openAnalyticsModal() {
+      const box = document.getElementById('analytics-content');
+      const data = state.analytics;
+      if (data.length === 0) {
+        box.innerHTML = `<div class="text-center py-10 text-slate-400">ยังไม่มีสถิติการตอบคำถามในรอบนี้<br/>เมื่อผู้เล่นเริ่มตอบคำถามซื้อพื้นที่ ข้อมูลวิเคราะห์จะปรากฏที่นี่โดยอัตโนมัติ</div>`;
+      } else {
+        // Per-player stats
+        const pMap = {};
+        data.forEach(d => {
+          if (!pMap[d.playerName]) pMap[d.playerName] = { total: 0, correct: 0 };
+          pMap[d.playerName].total++;
+          if (d.correct) pMap[d.playerName].correct++;
+        });
+        // Per-zone stats
+        const zMap = {};
+        Object.keys(ZONES).forEach(z => zMap[z] = { total: 0, correct: 0 });
+        data.forEach(d => {
+          const z = zMap[d.zone] ? d.zone : '3.1';
+          zMap[z].total++;
+          if (d.correct) zMap[z].correct++;
+        });
+        // Most missed questions
+        const missMap = {};
+        data.filter(d => !d.correct).forEach(d => {
+          if (!missMap[d.quizId]) missMap[d.quizId] = { q: d.question, count: 0, zone: d.zone };
+          missMap[d.quizId].count++;
+        });
+        const topMissed = Object.entries(missMap).sort((a, b) => b[1].count - a[1].count).slice(0, 5);
+
+        box.innerHTML = `
+          <div>
+            <h4 class="font-bold text-amber-300 mb-2">👤 ความแม่นยำรายบุคคล (รวม ${data.length} ข้อ)</h4>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              ${Object.entries(pMap).map(([name, s]) => {
+                const pct = Math.round((s.correct / s.total) * 100);
+                return `<div class="bg-slate-900/75 border border-white/10 rounded-xl p-3 flex justify-between items-center">
+                  <span class="font-bold text-white">${name}</span>
+                  <span class="text-xs font-extrabold ${pct >= 70 ? 'text-emerald-300' : 'text-amber-300'}">${s.correct}/${s.total} (${pct}%)</span>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>
+          <div>
+            <h4 class="font-bold text-sky-300 mb-2">📈 จุดแข็ง-จุดอ่อนแยกตามหมวดภูมิลักษณ์ (3.1–3.6)</h4>
+            <div class="space-y-2">
+              ${Object.entries(zMap).map(([z, s]) => {
+                const pct = s.total > 0 ? Math.round((s.correct / s.total) * 100) : 0;
+                return `<div class="bg-slate-900/60 rounded-xl p-2.5">
+                  <div class="flex justify-between text-xs mb-1">
+                    <span class="font-bold text-slate-200">${ZONES[z].name}</span>
+                    <span class="text-slate-300">${s.total > 0 ? `${s.correct}/${s.total} (${pct}%)` : 'ยังไม่มีข้อมูล'}</span>
+                  </div>
+                  <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div class="h-full rounded-full transition-all" style="width:${pct}%; background:${ZONES[z].color}"></div>
+                  </div>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>
+          <div>
+            <h4 class="font-bold text-rose-300 mb-2">⚠️ ข้อสอบที่ตอบผิดบ่อยที่สุด</h4>
+            ${topMissed.length === 0 ? '<div class="text-xs text-emerald-300">ยอดเยี่ยม! ยังไม่มีข้อที่ตอบผิด</div>' :
+              `<div class="space-y-1.5">${topMissed.map(([id, m]) => `
+                <div class="bg-rose-500/10 border border-rose-400/25 rounded-xl p-2.5 text-xs">
+                  <div class="flex justify-between font-bold text-rose-200 mb-0.5"><span>[${id}] หมวด ${m.zone}</span><span>ผิด ${m.count} ครั้ง</span></div>
+                  <div class="text-slate-200">${m.q}</div>
+                </div>
+              `).join('')}</div>`}
+          </div>
+        `;
+      }
+      const m = document.getElementById('analytics-modal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    const APPS_SCRIPT_TEMPLATE = `function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["Timestamp", "Room", "Player", "QuizID", "Zone", "Result", "Question"]);
+  }
+  var data = JSON.parse(e.postData.contents);
+  data.records.forEach(function(r) {
+    sheet.appendRow([r.ts, data.room, r.playerName, r.quizId, r.zone, r.correct ? "ถูก" : "ผิด", r.question]);
+  });
+  return ContentService.createTextOutput(JSON.stringify({status: "ok"})).setMimeType(ContentService.MimeType.JSON);
+}`;
+
+    function isMyTurn() {
+      if (state.isSpectator) return false;
+      const cur = state.players[state.currentTurnIndex];
+      if (!cur || state.phase !== 'playing') return false;
+      if (state.mode === 'local') return !cur.isAI;
+      return cur.id === state.myPlayerId && !cur.isAI;
+    }
+
+    function calculateNetWorth(p) {
+      let w = p.money;
+      Object.entries(state.tilesOwnership).forEach(([tid, info]) => {
+        if (info.ownerId === p.id) {
+          const tile = BOARD_TILES[Number(tid)];
+          w += tile.price + info.level * Math.round(tile.price * 0.5);
+        }
+      });
+      return w;
+    }
+
+    function renderHUD() {
+      const panel = document.getElementById('players-panel');
+      panel.innerHTML = '';
+      const displayPlayers = state.isSpectator
+        ? [...state.players].sort((a, b) => calculateNetWorth(b) - calculateNetWorth(a))
+        : state.players;
+
+      displayPlayers.forEach(p => {
+        const realIdx = state.players.findIndex(x => x.id === p.id);
+        const isCurrent = realIdx === state.currentTurnIndex && state.phase !== 'ended';
+        const propCount = Object.values(state.tilesOwnership).filter(o => o.ownerId === p.id).length;
+        const isMe = state.mode === 'online' && p.id === state.myPlayerId;
+        const cards = p.cards || { plant: 0, seawall: 0 };
+        const card = document.createElement('div');
+        card.className = `glass rounded-2xl p-2.5 transition-all duration-200 pointer-events-auto ${isCurrent ? 'active-player-card' : ''} ${p.bankrupt ? 'opacity-45 grayscale' : ''}`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-1.5 mb-1">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-3 h-3 rounded-full shrink-0 shadow" style="background:${p.colorHex}"></span>
+              <span class="font-bold text-xs sm:text-sm text-white truncate">${p.name} ${isMe ? '(คุณ)' : ''}</span>
+            </div>
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full ${p.isAI ? 'bg-purple-500/30 text-purple-200' : 'bg-sky-500/30 text-sky-200'}">
+              ${p.isAI ? '🤖' : '👤'}
+            </span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-extrabold text-amber-300">💰 ${p.money.toLocaleString()}</span>
+            <span class="text-slate-300">📍 ${propCount}</span>
+            <span class="text-[11px] text-emerald-300" title="การ์ดกลยุทธ์">🌿${cards.plant} 🧱${cards.seawall}</span>
+          </div>
+          ${p.skipTurns > 0 ? '<div class="mt-1 text-[10px] text-rose-300 font-semibold">🕳️ ติดหลุมยุบ (พัก 1 ตา)</div>' : ''}
+          ${p.bankrupt ? '<div class="mt-1 text-[10px] text-rose-400 font-bold">❌ ล้มละลาย</div>' : ''}
+        `;
+        panel.appendChild(card);
+      });
+
+      document.getElementById('round-display').textContent = state.maxRounds > 0 ? `รอบ ${state.round}/${state.maxRounds}` : `รอบ ${state.round}`;
+      const roomBadge = document.getElementById('room-badge');
+      const shareBtn = document.getElementById('btn-share-qr');
+      const specBadge = document.getElementById('spectator-badge');
+      if (state.mode === 'online' && state.roomCode) {
+        roomBadge.textContent = `ห้อง: ${state.roomCode}`;
+        roomBadge.classList.remove('hidden');
+        shareBtn.classList.remove('hidden');
+      } else {
+        roomBadge.classList.add('hidden');
+        shareBtn.classList.add('hidden');
+      }
+      if (state.isSpectator) specBadge.classList.remove('hidden'); else specBadge.classList.add('hidden');
+
+      const logEl = document.getElementById('activity-log');
+      document.getElementById('log-count').textContent = `${state.logs.length}`;
+      logEl.innerHTML = state.logs.slice(0, 30).map(l => `<div class="p-2 rounded-xl bg-slate-900/55 border border-white/5 ${l.cls || 'text-slate-200'} leading-snug">${l.msg}</div>`).join('');
+
+      const cur = state.players[state.currentTurnIndex];
+      const rollBtn = document.getElementById('btn-roll');
+      const turnEl = document.getElementById('turn-indicator');
+      if (state.isSpectator) {
+        rollBtn.classList.add('hidden');
+        if (cur) turnEl.innerHTML = `👁️ จอผู้ชม • ตาของ <span class="font-extrabold" style="color:${cur.colorHex}">${cur.name}</span>`;
+      } else {
+        rollBtn.classList.remove('hidden');
+        if (cur && state.phase !== 'ended') {
+          const tag = state.mode === 'online' && cur.id !== state.myPlayerId ? ' (รอเพื่อน...)' : (cur.isAI ? ' (AI คิด...)' : ' (ตาของคุณ!)');
+          turnEl.innerHTML = `ตาของ: <span class="font-extrabold" style="color:${cur.colorHex}">${cur.name}</span>${tag}`;
+          rollBtn.disabled = state.isAnimating || !isMyTurn() || state.phase !== 'playing';
+        } else {
+          rollBtn.disabled = true;
+        }
+      }
+    }
+
+    /* =========================================================================
+       8. ONLINE MULTIPLAYER (FIRESTORE SYNC + QR + SPECTATOR)
+    ========================================================================= */
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = 'GEO';
+      for (let i = 0; i < 3; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function showOnlineError(msg) {
+      const el = document.getElementById('online-error-msg');
+      el.textContent = msg; el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 4500);
+    }
+
+    async function createOnlineRoom() {
+      if (!firebaseReady || !currentUser) {
+        showOnlineError('ระบบออนไลน์ไม่พร้อมใช้งานในสภาพแวดล้อมนี้ กรุณาใช้โหมด "จอเดียว / AI"');
+        return;
+      }
+      const hostName = document.getElementById('host-name-input').value.trim() || 'หัวหน้าห้อง';
+      const maxRounds = Number(document.getElementById('host-rounds-select').value);
+      const aiCount = Number(document.getElementById('host-ai-select').value);
+      const isSpec = document.getElementById('host-spectator-chk').checked;
+      const stealOn = document.getElementById('opt-quiz-steal').checked;
+      const code = generateRoomCode();
+
+      const players = [];
+      if (!isSpec) {
+        players.push({
+          id: currentUser.uid, name: hostName, isAI: false,
+          colorHex: PLAYER_COLORS[0].hex, colorThree: PLAYER_COLORS[0].three,
+          money: 15000, pos: 0, skipTurns: 0, bankrupt: false, cards: { plant: 1, seawall: 1 }
+        });
+      }
+      for (let i = 0; i < aiCount; i++) {
+        const idx = players.length;
+        players.push({
+          id: `AI_${i + 1}`, name: `บอท AI ${i + 1}`, isAI: true,
+          colorHex: PLAYER_COLORS[idx].hex, colorThree: PLAYER_COLORS[idx].three,
+          money: 15000, pos: 0, skipTurns: 0, bankrupt: false, cards: { plant: 1, seawall: 1 }
+        });
+      }
+
+      const roomData = {
+        code, hostId: currentUser.uid, phase: 'lobby',
+        players, tilesOwnership: {}, currentTurnIndex: 0, round: 1, maxRounds,
+        quizStealEnabled: stealOn, actionId: 0, lastDice: null,
+        effectId: 0, lastEffect: null, activeQuiz: null,
+        logs: [{ msg: `🏠 สร้างห้อง ${code} เรียบร้อย`, cls: 'text-sky-300' }],
+        analytics: [], endReason: '', createdAt: Date.now()
+      };
+
+      try {
+        await setDoc(getRoomDocRef(code), roomData);
+        enterOnlineRoom(code, true, isSpec);
+      } catch (e) {
+        showOnlineError('ไม่สามารถสร้างห้องได้: ' + e.message);
+      }
+    }
+
+    async function joinOnlineRoom() {
+      if (!firebaseReady || !currentUser) {
+        showOnlineError('ระบบออนไลน์ไม่พร้อมใช้งานในสภาพแวดล้อมนี้');
+        return;
+      }
+      const name = document.getElementById('join-name-input').value.trim() || 'นักสำรวจ';
+      const code = document.getElementById('join-code-input').value.trim().toUpperCase();
+      const isSpec = document.getElementById('join-spectator-chk').checked;
+      if (code.length < 4) { showOnlineError('กรุณากรอกรหัสห้อง 6 หลักให้ถูกต้อง'); return; }
+
+      try {
+        const ref = getRoomDocRef(code);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) { showOnlineError(`ไม่พบห้องรหัส "${code}"`); return; }
+        const data = snap.data();
+        if (!isSpec) {
+          const existing = data.players.find(p => p.id === currentUser.uid);
+          if (!existing) {
+            if (data.phase !== 'lobby') { showOnlineError('ห้องนี้เริ่มเกมไปแล้ว (สามารถติ๊กเข้าเป็น "จอครู/ผู้ชม" ได้)'); return; }
+            if (data.players.length >= 4) { showOnlineError('ห้องนี้เต็มแล้ว (สูงสุด 4 คน)'); return; }
+            const idx = data.players.length;
+            const updatedPlayers = [...data.players, {
+              id: currentUser.uid, name, isAI: false,
+              colorHex: PLAYER_COLORS[idx].hex, colorThree: PLAYER_COLORS[idx].three,
+              money: 15000, pos: 0, skipTurns: 0, bankrupt: false, cards: { plant: 1, seawall: 1 }
+            }];
+            await updateDoc(ref, { players: updatedPlayers });
+          }
+        }
+        enterOnlineRoom(code, data.hostId === currentUser.uid, isSpec);
+      } catch (e) {
+        showOnlineError('เกิดข้อผิดพลาดในการเข้าร่วมห้อง');
+      }
+    }
+
+    function enterOnlineRoom(code, isHost, isSpec) {
+      if (state.unsubRoom) state.unsubRoom();
+      state.mode = 'online'; state.roomCode = code;
+      state.isHost = isHost; state.isSpectator = isSpec;
+      state.myPlayerId = currentUser.uid;
+      state.lastSyncedActionId = 0; state.lastEffectId = 0;
+
+      document.getElementById('panel-local').classList.add('hidden');
+      document.getElementById('panel-host').classList.add('hidden');
+      document.getElementById('panel-join').classList.add('hidden');
+      document.getElementById('online-lobby-view').classList.remove('hidden');
+      document.getElementById('lobby-room-code').textContent = code;
+      const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${code}`;
+      renderQRCode('qr-container', inviteUrl);
+
+      state.unsubRoom = onSnapshot(getRoomDocRef(code), (snap) => {
+        if (!snap.exists()) return;
+        handleOnlineSnapshot(snap.data());
+      }, (err) => {
+        console.error('Snapshot error:', err);
+        showOnlineError('การเชื่อมต่อห้องขาดหาย');
+      });
+    }
+
+    async function pushOnlineState(patch) {
+      if (state.mode !== 'online' || !state.roomCode || !currentUser) return;
+      try { await updateDoc(getRoomDocRef(state.roomCode), patch); }
+      catch (e) { console.error('Sync error:', e); }
+    }
+
+    function handleOnlineSnapshot(data) {
+      const prevPhase = state.phase;
+      state.players = data.players || [];
+      state.tilesOwnership = data.tilesOwnership || {};
+      state.currentTurnIndex = data.currentTurnIndex || 0;
+      state.round = data.round || 1;
+      state.maxRounds = data.maxRounds ?? 15;
+      state.quizStealEnabled = data.quizStealEnabled ?? true;
+      state.phase = data.phase || 'lobby';
+      state.activeQuiz = data.activeQuiz || null;
+      state.logs = data.logs || [];
+      state.analytics = data.analytics || [];
+
+      if (state.phase === 'lobby') { renderOnlineLobby(data); return; }
+
+      if (prevPhase === 'lobby' && state.phase !== 'lobby') {
+        document.getElementById('setup-modal').classList.add('hidden');
+        rebuildPlayerTokens3D();
+      } else if (playerTokens.length !== state.players.length) {
+        rebuildPlayerTokens3D();
+      }
+
+      state.players.forEach((p, idx) => {
+        if (playerTokens[idx] && !state.isAnimating) playerTokens[idx].position.copy(getTokenSlotPosition(p.pos, idx));
+      });
+      syncAllOwnerMarkers3D();
+
+      if (data.actionId && data.actionId > state.lastSyncedActionId) {
+        state.lastSyncedActionId = data.actionId;
+        if (data.lastDice && data.lastDice.by !== state.myPlayerId) {
+          animateDiceRoll(data.lastDice.d1, data.lastDice.d2);
+          showToast(`🎲 ${data.lastDice.name} ทอยได้ ${data.lastDice.d1 + data.lastDice.d2} แต้ม!`);
+        }
+      }
+
+      if (data.effectId && data.effectId > state.lastEffectId) {
+        state.lastEffectId = data.effectId;
+        if (data.lastEffect) trigger3DGeoEffect(data.lastEffect);
+      }
+
+      renderSyncedQuizModal();
+      if (state.phase === 'ended') showWinnerModal(data.endReason || 'จบเกม');
+
+      if (state.phase === 'playing' && isMyTurn() && state.lastTurnNotified !== state.round * 10 + state.currentTurnIndex) {
+        state.lastTurnNotified = state.round * 10 + state.currentTurnIndex;
+        sfx.yourTurn(); showToast('🎯 ถึงตาของคุณแล้ว! กดทอยลูกเต๋าได้เลย');
+      }
+
+      renderHUD();
+
+      const cur = state.players[state.currentTurnIndex];
+      if (state.isHost && state.phase === 'playing' && cur && cur.isAI && !state.isAnimating) {
+        setTimeout(() => {
+          if (state.phase === 'playing' && !state.isAnimating && state.players[state.currentTurnIndex]?.isAI) handleRollDice();
+        }, 900);
+      }
+    }
+
+    function renderOnlineLobby(data) {
+      const list = document.getElementById('lobby-players-list');
+      list.innerHTML = data.players.length === 0
+        ? `<div class="text-xs text-slate-400 text-center py-3">รอผู้เล่นสแกน QR เข้าห้อง...</div>`
+        : data.players.map(p => `
+          <div class="flex items-center justify-between bg-slate-800/80 border border-white/10 rounded-xl px-3 py-2">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full" style="background:${p.colorHex}"></span>
+              <span class="font-bold text-xs sm:text-sm text-white">${p.name} ${p.id === state.myPlayerId ? '(คุณ)' : ''}</span>
+            </div>
+            <span class="text-[11px] font-semibold text-sky-300">${p.isAI ? '🤖 AI' : (p.id === data.hostId ? '👑 Host' : '👤 ผู้เล่น')}</span>
+          </div>`).join('');
+
+      const startBtn = document.getElementById('btn-host-start');
+      const waitMsg = document.getElementById('guest-wait-msg');
+      if (state.isHost) {
+        startBtn.classList.remove('hidden'); waitMsg.classList.add('hidden');
+        startBtn.disabled = data.players.length < 2;
+        startBtn.textContent = data.players.length < 2 ? 'รอผู้เล่นอย่างน้อย 2 คน...' : `🚀 เริ่มเกมพร้อมกัน (${data.players.length} คน)!`;
+      } else {
+        startBtn.classList.add('hidden'); waitMsg.classList.remove('hidden');
+      }
+    }
+
+    /* =========================================================================
+       9. CORE GAMEPLAY + TACTICAL CARDS + QUIZ STEAL
+    ========================================================================= */
+    function pushLog(msg, cls = 'text-slate-200') {
+      state.logs.unshift({ msg, cls });
+      if (state.logs.length > 40) state.logs.pop();
+    }
+
+    function recordAnalytics(playerName, quiz, correct) {
+      state.analytics.push({
+        ts: new Date().toLocaleTimeString('th-TH'),
+        playerName, quizId: quiz.id, zone: quiz.zone || '3.1',
+        question: quiz.q, correct
+      });
+    }
+
+    function checkBankruptcy(p) {
+      if (p.money < 0 && !p.bankrupt) {
+        p.bankrupt = true;
+        pushLog(`❌ <b>${p.name}</b> ล้มละลาย!`, 'text-rose-400');
+        Object.keys(state.tilesOwnership).forEach(tid => {
+          if (state.tilesOwnership[tid].ownerId === p.id) delete state.tilesOwnership[tid];
+        });
+        syncAllOwnerMarkers3D();
+      }
+    }
+
+    async function syncFullState(extra = {}) {
+      renderHUD(); syncAllOwnerMarkers3D();
+      if (state.mode === 'online') {
+        await pushOnlineState({
+          players: state.players, tilesOwnership: state.tilesOwnership,
+          currentTurnIndex: state.currentTurnIndex, round: state.round,
+          phase: state.phase, activeQuiz: state.activeQuiz,
+          logs: state.logs, analytics: state.analytics, ...extra
+        });
+      }
+    }
+
+    async function movePlayerSteps(pIdx, steps) {
+      const p = state.players[pIdx];
+      const dir = steps >= 0 ? 1 : -1;
+      for (let i = 0; i < Math.abs(steps); i++) {
+        const prev = p.pos, next = (prev + dir + 24) % 24;
+        p.pos = next;
+        await animateTokenHop(pIdx, prev, next);
+        if (dir > 0 && next === 0) {
+          p.money += 2000;
+          if (!p.cards) p.cards = { plant: 0, seawall: 0 };
+          if (Math.random() < 0.5) p.cards.plant++; else p.cards.seawall++;
+          sfx.buy();
+          pushLog(`🏁 <b>${p.name}</b> ผ่าน START รับ +2,000 G และการ์ดกลยุทธ์ 1 ใบ`, 'text-emerald-300');
+          renderHUD();
+        }
+      }
+    }
+
+    async function handleRollDice() {
+      if (state.isAnimating || state.phase !== 'playing') return;
+      const pIdx = state.currentTurnIndex, player = state.players[pIdx];
+      if (!player || player.bankrupt) { await advanceTurn(); return; }
+
+      state.isAnimating = true; renderHUD();
+      if (player.skipTurns > 0) {
+        player.skipTurns--;
+        pushLog(`🕳️ <b>${player.name}</b> พัก 1 ตา (ติดหลุมยุบ)`, 'text-rose-300');
+        showToast(`🕳️ ${player.name} ติดหลุมยุบ พัก 1 ตา`);
+        await sleep(850); state.isAnimating = false; await advanceTurn(); return;
+      }
+
+      const d1 = Math.floor(Math.random() * 6) + 1, d2 = Math.floor(Math.random() * 6) + 1;
+      const total = d1 + d2;
+      const newActionId = state.lastSyncedActionId + 1;
+      state.lastSyncedActionId = newActionId;
+
+      showToast(`🎲 ${player.name} ทอยได้ ${d1} + ${d2} = ${total} แต้ม!`);
+      pushLog(`🎲 <b>${player.name}</b> ทอยได้ <b>${total}</b> (${d1}+${d2})`);
+      if (state.mode === 'online') {
+        pushOnlineState({ actionId: newActionId, lastDice: { d1, d2, by: state.myPlayerId, name: player.name }, logs: state.logs });
+      }
+      await animateDiceRoll(d1, d2);
+      await movePlayerSteps(pIdx, total);
+      await handleLanding(pIdx);
+    }
+
+    async function handleLanding(pIdx) {
+      const player = state.players[pIdx], tile = BOARD_TILES[player.pos];
+      if (!player.cards) player.cards = { plant: 0, seawall: 0 };
+
+      if (tile.type === 'start') { await finishTurn(); return; }
+
+      if (tile.type === 'sinkhole') {
+        player.skipTurns = 1;
+        trigger3DGeoEffect('sinkhole');
+        pushLog(`🕳️ <b>${player.name}</b> ตกหลุมยุบ! พัก 1 ตา`, 'text-rose-300');
+        showToast(`🕳️ ${player.name} ตกหลุมยุบ! พัก 1 ตา`);
+        await finishTurn(); return;
+      }
+
+      if (tile.type === 'event') {
+        const card = EVENT_CARDS[Math.floor(Math.random() * EVENT_CARDS.length)];
+        const newEffectId = state.lastEffectId + 1;
+        state.lastEffectId = newEffectId;
+        trigger3DGeoEffect(card.effect);
+        if (state.mode === 'online') pushOnlineState({ effectId: newEffectId, lastEffect: card.effect });
+        pushLog(`🃏 <b>${player.name}</b> เปิดการ์ด: ${card.title}`, 'text-amber-200');
+
+        if (player.isAI) {
+          if (card.negative && player.cards.seawall > 0) {
+            player.cards.seawall--;
+            pushLog(`🧱 <b>${player.name}</b> ใช้การ์ด "เขื่อนกันคลื่น" ป้องกันเหตุการณ์ลบ!`, 'text-emerald-300');
+            showToast(`🧱 ${player.name} ใช้การ์ดเขื่อนกันคลื่นป้องกัน!`);
+            await sleep(1000); await finishTurn(); return;
+          }
+          showToast(`🤖 ${player.name}: ${card.title}`);
+          await sleep(1100); await applyEventCard(pIdx, card); await finishTurn();
+        } else {
+          const canBlock = card.negative && player.cards.seawall > 0;
+          openActionModal(`
+            <div class="text-center">
+              <div class="text-4xl mb-2">🃏</div>
+              <h3 class="text-xl font-extrabold text-amber-300 mb-2">${card.title}</h3>
+              <p class="text-sm text-slate-200 mb-5 leading-relaxed">${card.desc}</p>
+              <div class="${canBlock ? 'grid grid-cols-2 gap-2.5' : ''}">
+                ${canBlock ? `<button id="btn-use-seawall" class="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold text-sm">🧱 ใช้เขื่อนกันคลื่น (${player.cards.seawall})</button>` : ''}
+                <button id="btn-accept-ev" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm">รับทราบ</button>
+              </div>
+            </div>
+          `);
+          if (canBlock) {
+            document.getElementById('btn-use-seawall').onclick = async () => {
+              closeActionModal(); player.cards.seawall--; sfx.buy();
+              pushLog(`🧱 <b>${player.name}</b> ใช้การ์ด "เขื่อนกันคลื่น" ป้องกันเหตุการณ์ลบสำเร็จ!`, 'text-emerald-300');
+              await finishTurn();
+            };
+          }
+          document.getElementById('btn-accept-ev').onclick = async () => {
+            closeActionModal(); await applyEventCard(pIdx, card); await finishTurn();
+          };
+        }
+        return;
+      }
+
+      if (tile.type === 'airsurvey') {
+        if (player.isAI) {
+          const target = BOARD_TILES.find(t => t.type === 'prop' && !state.tilesOwnership[t.id] && player.money >= t.price + 1000);
+          if (target) {
+            player.money -= 500; sfx.pay();
+            const prev = player.pos; player.pos = target.id;
+            pushLog(`✈️ <b>${player.name}</b> วาร์ปไป <b>${target.name}</b> (-500 G)`, 'text-sky-300');
+            await animateTokenHop(pIdx, prev, target.id); await handleLanding(pIdx); return;
+          }
+          await finishTurn(); return;
+        } else {
+          const opts = BOARD_TILES.filter(t => t.type === 'prop').map(t => `<option value="${t.id}">${t.name} ${state.tilesOwnership[t.id] ? '(มีเจ้าของ)' : `(ว่าง ${t.price} G)`}</option>`).join('');
+          openActionModal(`
+            <div class="text-center">
+              <div class="text-4xl mb-2">✈️</div>
+              <h3 class="text-xl font-extrabold text-sky-300 mb-1">สถานีสำรวจทางอากาศ</h3>
+              <p class="text-sm text-slate-300 mb-4">เลือกวาร์ปไปช่องใดก็ได้บนกระดาน (ค่าเดินทาง 500 G)</p>
+              <select id="warp-sel" class="w-full bg-slate-800 border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white mb-4">${opts}</select>
+              <div class="grid grid-cols-2 gap-3">
+                <button id="btn-w-skip" class="py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">ไม่วาร์ป</button>
+                <button id="btn-w-go" class="py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-sm" ${player.money < 500 ? 'disabled' : ''}>วาร์ป (-500 G)</button>
+              </div>
+            </div>
+          `);
+          document.getElementById('btn-w-skip').onclick = async () => { closeActionModal(); await finishTurn(); };
+          document.getElementById('btn-w-go').onclick = async () => {
+            const tid = Number(document.getElementById('warp-sel').value);
+            closeActionModal(); player.money -= 500; sfx.pay();
+            const prev = player.pos; player.pos = tid;
+            pushLog(`✈️ <b>${player.name}</b> วาร์ปไป <b>${BOARD_TILES[tid].name}</b> (-500 G)`, 'text-sky-300');
+            await animateTokenHop(pIdx, prev, tid); await handleLanding(pIdx);
+          };
+          return;
+        }
+      }
+
+      // Property Tile
+      const ownerInfo = state.tilesOwnership[tile.id];
+      if (!ownerInfo) {
+        if (player.isAI) {
+          if (player.money >= tile.price) {
+            await sleep(650);
+            const q = drawNextQuiz();
+            const ok = Math.random() < 0.72;
+            recordAnalytics(player.name, q, ok);
+            if (ok) {
+              const disc = Math.round(tile.price * 0.8);
+              player.money -= disc;
+              state.tilesOwnership[tile.id] = { ownerId: player.id, level: 0 };
+              sfx.buy();
+              pushLog(`✅ <b>${player.name}</b> ตอบคำถามถูก ซื้อ <b>${tile.name}</b> (${disc.toLocaleString()} G)`, 'text-emerald-300');
+            } else {
+              sfx.wrong();
+              pushLog(`❌ <b>${player.name}</b> ตอบคำถามผิด พลาดสิทธิ์ซื้อ <b>${tile.name}</b>`, 'text-slate-400');
+            }
+          }
+          await finishTurn(); return;
+        } else {
+          const disc = Math.round(tile.price * 0.8);
+          const canAfford = player.money >= disc;
+          openActionModal(`
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="px-3 py-1 rounded-full text-xs font-bold text-white" style="background:${ZONES[tile.zone].color}">${ZONES[tile.zone].name}</span>
+                <span class="text-xs font-bold text-amber-300">⚙️ ${tile.process}</span>
+              </div>
+              <h3 class="text-xl font-extrabold text-white mb-1">${tile.name}</h3>
+              <p class="text-xs sm:text-sm text-slate-300 mb-4 leading-relaxed">${tile.desc}</p>
+              <div class="bg-slate-900/60 rounded-2xl p-3.5 mb-5 flex justify-between items-center border border-white/10">
+                <div><div class="text-xs text-slate-400">ราคาปกติ</div><div class="text-sm line-through text-slate-400">${tile.price.toLocaleString()} G</div></div>
+                <div class="text-right"><div class="text-xs text-emerald-300 font-bold">ตอบคำถามถูกลด 20%</div><div class="text-lg font-extrabold text-amber-300">${disc.toLocaleString()} G</div></div>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <button id="btn-b-skip" class="py-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">ข้ามไปก่อน</button>
+                <button id="btn-b-quiz" class="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-sm ${!canAfford ? 'opacity-40 cursor-not-allowed' : ''}" ${!canAfford ? 'disabled' : ''}>🧠 ตอบคำถามเพื่อซื้อ</button>
+              </div>
+            </div>
+          `);
+          document.getElementById('btn-b-skip').onclick = async () => { closeActionModal(); await finishTurn(); };
+          document.getElementById('btn-b-quiz').onclick = async () => { closeActionModal(); await startQuizPhase(player, tile); };
+          return;
+        }
+      }
+
+      if (ownerInfo.ownerId === player.id) {
+        const upgCost = Math.round(tile.price * 0.5);
+        if (ownerInfo.level < 3 && player.money >= upgCost) {
+          if (player.isAI) {
+            if (player.money >= upgCost + 1500) {
+              player.money -= upgCost; ownerInfo.level++; sfx.buy();
+              pushLog(`🏗️ <b>${player.name}</b> อัปเกรด <b>${tile.name}</b> เป็น ${UPGRADE_LABELS[ownerInfo.level]}`, 'text-sky-300');
+            }
+            await finishTurn(); return;
+          } else {
+            openActionModal(`
+              <div>
+                <span class="text-xs font-bold text-sky-300">พื้นที่ของคุณเอง</span>
+                <h3 class="text-xl font-extrabold text-white mb-1">${tile.name}</h3>
+                <p class="text-sm text-slate-300 mb-4">อัปเกรดจาก <b>${UPGRADE_LABELS[ownerInfo.level]}</b> เป็น <b>${UPGRADE_LABELS[ownerInfo.level + 1]}</b>?</p>
+                <div class="bg-slate-900/60 rounded-2xl p-3 mb-5 flex justify-between text-sm"><span class="text-slate-400">ค่าอัปเกรด</span><span class="font-extrabold text-amber-300">${upgCost.toLocaleString()} G</span></div>
+                <div class="grid grid-cols-2 gap-3">
+                  <button id="btn-u-skip" class="py-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">ไม่ต้องการ</button>
+                  <button id="btn-u-go" class="py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-sm">🏗️ อัปเกรด</button>
+                </div>
+              </div>
+            `);
+            document.getElementById('btn-u-skip').onclick = async () => { closeActionModal(); await finishTurn(); };
+            document.getElementById('btn-u-go').onclick = async () => {
+              closeActionModal(); player.money -= upgCost; ownerInfo.level++; sfx.buy();
+              pushLog(`🏗️ <b>${player.name}</b> อัปเกรด <b>${tile.name}</b> เป็น ${UPGRADE_LABELS[ownerInfo.level]}`, 'text-sky-300');
+              await finishTurn();
+            };
+            return;
+          }
+        }
+        await finishTurn(); return;
+      }
+
+      // Opponent Owned -> Pay Rent (with Tactical Card "ปลูกพืชกันตลิ่งพัง")
+      const owner = state.players.find(p => p.id === ownerInfo.ownerId);
+      const baseRent = Math.round(tile.price * RENT_MULTIPLIERS[ownerInfo.level]);
+      if (player.isAI) {
+        let finalRent = baseRent;
+        if (player.cards.plant > 0 && baseRent >= 1000) {
+          player.cards.plant--; finalRent = Math.round(baseRent * 0.5);
+          pushLog(`🌿 <b>${player.name}</b> ใช้การ์ด "ปลูกพืชกันตลิ่งพัง" ลดค่าผ่านทาง 50%!`, 'text-emerald-300');
+        }
+        player.money -= finalRent; if (owner && !owner.bankrupt) owner.money += finalRent;
+        sfx.pay();
+        showToast(`💸 ${player.name} จ่ายค่าผ่านทาง ${finalRent.toLocaleString()} G ให้ ${owner.name}`);
+        pushLog(`💸 <b>${player.name}</b> จ่ายค่าผ่านทาง <b>${finalRent.toLocaleString()} G</b> ให้ ${owner.name}`, 'text-rose-300');
+        checkBankruptcy(player); await finishTurn();
+      } else if (player.cards.plant > 0) {
+        const halfRent = Math.round(baseRent * 0.5);
+        openActionModal(`
+          <div class="text-center">
+            <div class="text-4xl mb-2">💸</div>
+            <h3 class="text-xl font-extrabold text-rose-300 mb-1">ตกพื้นที่ของ ${owner.name}</h3>
+            <p class="text-sm text-slate-300 mb-4">${tile.name} (${UPGRADE_LABELS[ownerInfo.level]})<br/>ค่าผ่านทางปกติ <b class="text-amber-300">${baseRent.toLocaleString()} G</b></p>
+            <div class="grid grid-cols-2 gap-2.5">
+              <button id="btn-use-plant" class="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold text-xs sm:text-sm">🌿 ปลูกพืชกันตลิ่งพัง<br/>(จ่าย ${halfRent.toLocaleString()} G)</button>
+              <button id="btn-pay-full" class="py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-extrabold text-xs sm:text-sm">จ่ายเต็มจำนวน<br/>(${baseRent.toLocaleString()} G)</button>
+            </div>
+          </div>
+        `);
+        document.getElementById('btn-use-plant').onclick = async () => {
+          closeActionModal(); player.cards.plant--;
+          player.money -= halfRent; if (owner && !owner.bankrupt) owner.money += halfRent;
+          sfx.pay();
+          pushLog(`🌿 <b>${player.name}</b> ใช้การ์ดปลูกพืชกันตลิ่งพัง จ่ายเพียง <b>${halfRent.toLocaleString()} G</b> ให้ ${owner.name}`, 'text-emerald-300');
+          checkBankruptcy(player); await finishTurn();
+        };
+        document.getElementById('btn-pay-full').onclick = async () => {
+          closeActionModal();
+          player.money -= baseRent; if (owner && !owner.bankrupt) owner.money += baseRent;
+          sfx.pay();
+          pushLog(`💸 <b>${player.name}</b> จ่ายค่าผ่านทาง <b>${baseRent.toLocaleString()} G</b> ให้ ${owner.name}`, 'text-rose-300');
+          checkBankruptcy(player); await finishTurn();
+        };
+      } else {
+        player.money -= baseRent; if (owner && !owner.bankrupt) owner.money += baseRent;
+        sfx.pay();
+        showToast(`💸 ${player.name} จ่ายค่าผ่านทาง ${baseRent.toLocaleString()} G ให้ ${owner.name}`);
+        pushLog(`💸 <b>${player.name}</b> จ่ายค่าผ่านทาง <b>${baseRent.toLocaleString()} G</b> ให้ ${owner.name}`, 'text-rose-300');
+        checkBankruptcy(player); await finishTurn();
+      }
+    }
+
+    async function applyEventCard(pIdx, card) {
+      const p = state.players[pIdx];
+      if (card.type === 'money') {
+        p.money += card.value;
+        if (card.value > 0) sfx.buy(); else sfx.pay();
+        checkBankruptcy(p);
+      } else if (card.type === 'move') {
+        await movePlayerSteps(pIdx, card.value);
+      }
+    }
+
+    /* =========================================================================
+       10. QUIZ PHASE + QUIZ STEAL (SYNCED ACROSS ALL SCREENS)
+    ========================================================================= */
+    async function startQuizPhase(player, tile) {
+      const quiz = drawNextQuiz();
+      state.phase = 'quiz';
+      state.activeQuiz = {
+        playerId: player.id, playerName: player.name,
+        tileId: tile.id, tileName: tile.name, tilePrice: tile.price,
+        quiz, answered: false, selectedIdx: -1, isCorrect: false,
+        stealStage: false, stealerId: null, stealerName: null
+      };
+      await syncFullState();
+      renderSyncedQuizModal();
+    }
+
+    function renderSyncedQuizModal() {
+      const modal = document.getElementById('quiz-modal');
+      const aq = state.activeQuiz;
+      if (!aq || state.phase !== 'quiz') { modal.classList.add('hidden'); modal.classList.remove('flex'); return; }
+
+      const activeResponderId = aq.stealStage ? aq.stealerId : aq.playerId;
+      const activeResponderName = aq.stealStage ? aq.stealerName : aq.playerName;
+      const canInteract = !state.isSpectator && (state.mode === 'local' || activeResponderId === state.myPlayerId);
+
+      document.getElementById('quiz-badge').textContent = aq.stealStage
+        ? `⚡ ชิงสิทธิ์ตอบ: ${activeResponderName}`
+        : (canInteract ? '🧠 คำถามภูมิศาสตร์กายภาพ (ตอบถูกลด 20%)' : `👀 กำลังรับชม: ${aq.playerName} ตอบคำถาม`);
+      document.getElementById('quiz-target-tile').textContent = aq.tileName;
+      document.getElementById('quiz-question').textContent = aq.quiz.q;
+
+      const imgWrap = document.getElementById('quiz-image-wrap'), imgEl = document.getElementById('quiz-image');
+      if (aq.quiz.image && aq.quiz.image.startsWith('http')) { imgEl.src = aq.quiz.image; imgWrap.classList.remove('hidden'); }
+      else imgWrap.classList.add('hidden');
+
+      const optsEl = document.getElementById('quiz-options');
+      optsEl.innerHTML = '';
+      aq.quiz.options.forEach((opt, idx) => {
+        const btn = document.createElement('button');
+        let cls = 'w-full text-left px-4 py-3 rounded-xl border text-sm font-semibold text-white transition ';
+        if (aq.answered) {
+          if (idx === aq.quiz.answer) cls += 'bg-emerald-600/80 border-emerald-400';
+          else if (idx === aq.selectedIdx && !aq.isCorrect) cls += 'bg-rose-600/80 border-rose-400';
+          else cls += 'bg-slate-800/50 border-white/10 opacity-60';
+        } else {
+          cls += canInteract ? 'bg-slate-800/85 hover:bg-slate-700 border-white/15 cursor-pointer' : 'bg-slate-800/60 border-white/10 cursor-default';
+        }
+        btn.className = cls;
+        btn.textContent = `${['ก.', 'ข.', 'ค.', 'ง.'][idx]} ${opt}`;
+        btn.disabled = aq.answered || !canInteract;
+        if (!aq.answered && canInteract) btn.onclick = () => submitQuizAnswer(idx);
+        optsEl.appendChild(btn);
+      });
+
+      const fb = document.getElementById('quiz-feedback');
+      const stealBar = document.getElementById('quiz-steal-bar');
+      const contBtn = document.getElementById('btn-quiz-continue');
+      stealBar.classList.add('hidden');
+
+      if (aq.answered) {
+        fb.classList.remove('hidden');
+        const disc = Math.round(aq.tilePrice * 0.8);
+        if (aq.isCorrect) {
+          fb.className = 'rounded-2xl p-4 mb-4 text-sm leading-relaxed whitespace-pre-line bg-emerald-500/20 border border-emerald-400/40 text-emerald-100';
+          fb.innerHTML = `<b>✅ ${activeResponderName} ตอบถูกต้อง!</b> ซื้อ <b>${aq.tileName}</b> (${disc.toLocaleString()} G)\n\n💡 <b>เฉลย:</b> ${aq.quiz.exp}`;
+        } else {
+          fb.className = 'rounded-2xl p-4 mb-4 text-sm leading-relaxed whitespace-pre-line bg-rose-500/20 border border-rose-400/40 text-rose-100';
+          fb.innerHTML = `<b>❌ ${activeResponderName} ตอบไม่ถูกต้อง!</b>\n\n💡 <b>เฉลย:</b> ${aq.quiz.exp}`;
+
+          // Offer Quiz Steal if enabled and not already stolen
+          const others = state.players.filter(p => !p.bankrupt && p.id !== aq.playerId && p.money >= disc);
+          if (state.quizStealEnabled && !aq.stealStage && others.length > 0 && canInteract) {
+            const nextStealer = others[0];
+            stealBar.classList.remove('hidden');
+            stealBar.innerHTML = `
+              <button id="btn-trigger-steal" class="w-full py-2.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/40 text-amber-200 font-extrabold text-sm transition">
+                ⚡ เปิดโอกาสให้ ${nextStealer.name} ชิงสิทธิ์ตอบคำถามใหม่เพื่อซื้อ ${aq.tileName}!
+              </button>
+            `;
+            document.getElementById('btn-trigger-steal').onclick = async () => {
+              const newQ = drawNextQuiz();
+              if (nextStealer.isAI) {
+                const ok = Math.random() < 0.68;
+                recordAnalytics(nextStealer.name, newQ, ok);
+                if (ok) {
+                  nextStealer.money -= disc;
+                  state.tilesOwnership[aq.tileId] = { ownerId: nextStealer.id, level: 0 };
+                  sfx.correct();
+                  pushLog(`⚡ <b>${nextStealer.name}</b> ชิงสิทธิ์ตอบถูก! ซื้อ <b>${aq.tileName}</b> แทน`, 'text-amber-300');
+                } else {
+                  sfx.wrong();
+                  pushLog(`⚡ <b>${nextStealer.name}</b> ชิงสิทธิ์ตอบผิด พื้นที่ยังว่างอยู่`, 'text-slate-400');
+                }
+                state.activeQuiz = null; state.phase = 'playing';
+                modal.classList.add('hidden'); modal.classList.remove('flex');
+                await finishTurn();
+              } else {
+                aq.quiz = newQ; aq.answered = false; aq.selectedIdx = -1; aq.isCorrect = false;
+                aq.stealStage = true; aq.stealerId = nextStealer.id; aq.stealerName = nextStealer.name;
+                await syncFullState(); renderSyncedQuizModal();
+              }
+            };
+          }
+        }
+
+        if (canInteract) {
+          contBtn.classList.remove('hidden');
+          contBtn.onclick = async () => {
+            state.activeQuiz = null; state.phase = 'playing';
+            modal.classList.add('hidden'); modal.classList.remove('flex');
+            await finishTurn();
+          };
+        } else {
+          contBtn.classList.add('hidden');
+        }
+      } else {
+        fb.classList.add('hidden'); contBtn.classList.add('hidden');
+      }
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+    }
+
+    async function submitQuizAnswer(idx) {
+      const aq = state.activeQuiz;
+      if (!aq || aq.answered) return;
+      const isCorrect = idx === aq.quiz.answer;
+      aq.answered = true; aq.selectedIdx = idx; aq.isCorrect = isCorrect;
+
+      const responderId = aq.stealStage ? aq.stealerId : aq.playerId;
+      const player = state.players.find(p => p.id === responderId);
+      if (player) recordAnalytics(player.name, aq.quiz, isCorrect);
+
+      if (isCorrect && player) {
+        const disc = Math.round(aq.tilePrice * 0.8);
+        player.money -= disc;
+        state.tilesOwnership[aq.tileId] = { ownerId: player.id, level: 0 };
+        sfx.correct();
+        pushLog(`✅ <b>${player.name}</b> ตอบถูก ซื้อ <b>${aq.tileName}</b> (${disc.toLocaleString()} G)`, 'text-emerald-300');
+      } else if (player) {
+        sfx.wrong();
+        pushLog(`❌ <b>${player.name}</b> ตอบผิด พลาดสิทธิ์ซื้อ <b>${aq.tileName}</b>`, 'text-slate-400');
+      }
+      await syncFullState(); renderSyncedQuizModal();
+    }
+
+    async function finishTurn() {
+      await sleep(420); state.isAnimating = false; await advanceTurn();
+    }
+
+    async function advanceTurn() {
+      const active = state.players.filter(p => !p.bankrupt);
+      if (active.length <= 1) { await endGame('เหลือผู้สำรวจที่ยังไม่ล้มละลายเพียง 1 คน'); return; }
+
+      let tries = 0;
+      do {
+        state.currentTurnIndex = (state.currentTurnIndex + 1) % state.players.length;
+        if (state.currentTurnIndex === 0) state.round++;
+        tries++;
+      } while (state.players[state.currentTurnIndex].bankrupt && tries <= state.players.length);
+
+      if (state.maxRounds > 0 && state.round > state.maxRounds) {
+        await endGame(`ครบกำหนด ${state.maxRounds} รอบการสำรวจ`); return;
+      }
+
+      await syncFullState();
+      const cur = state.players[state.currentTurnIndex];
+      if (state.mode === 'local' && cur && cur.isAI && state.phase === 'playing') {
+        setTimeout(() => { if (state.phase === 'playing' && !state.isAnimating) handleRollDice(); }, 800);
+      }
+    }
+
+    async function endGame(reason) {
+      state.phase = 'ended'; state.isAnimating = false; sfx.win();
+      await syncFullState({ endReason: reason });
+      showWinnerModal(reason);
+    }
+
+    function showWinnerModal(reason) {
+      const sorted = [...state.players].sort((a, b) => {
+        if (a.bankrupt && !b.bankrupt) return 1;
+        if (!a.bankrupt && b.bankrupt) return -1;
+        return calculateNetWorth(b) - calculateNetWorth(a);
+      });
+      document.getElementById('winner-subtitle').textContent = reason;
+      document.getElementById('winner-standings').innerHTML = sorted.map((p, i) => `
+        <div class="flex items-center justify-between p-3 rounded-2xl ${i === 0 ? 'bg-amber-500/20 border border-amber-400/40' : 'bg-slate-800/70 border border-white/10'}">
+          <div class="flex items-center gap-3">
+            <span class="text-lg font-extrabold ${i === 0 ? 'text-amber-300' : 'text-slate-400'}">#${i + 1}</span>
+            <span class="w-3.5 h-3.5 rounded-full" style="background:${p.colorHex}"></span>
+            <div>
+              <div class="font-bold text-white">${p.name} ${p.isAI ? '(AI)' : ''}</div>
+              <div class="text-xs text-slate-400">เงินสด: ${p.money.toLocaleString()} G</div>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-sm font-extrabold text-emerald-300">${calculateNetWorth(p).toLocaleString()} G</div>
+            <div class="text-[11px] text-slate-400">มูลค่ารวม</div>
+          </div>
+        </div>
+      `).join('');
+      const m = document.getElementById('winner-modal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    /* =========================================================================
+       11. LOCAL SETUP & EVENT BINDINGS
+    ========================================================================= */
+    let localPlayerCount = 2;
+    function renderLocalConfig() {
+      const el = document.getElementById('local-player-config'); el.innerHTML = '';
+      for (let i = 0; i < localPlayerCount; i++) {
+        const c = PLAYER_COLORS[i], isAI = i > 0;
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-2 bg-slate-800/70 border border-white/10 rounded-2xl p-2';
+        row.innerHTML = `
+          <span class="w-4 h-4 rounded-full shrink-0 ml-1" style="background:${c.hex}"></span>
+          <input type="text" id="lpname-${i}" value="${isAI ? `บอท AI ${i}` : `นักสำรวจ ${i + 1}`}" class="flex-1 bg-slate-900/80 border border-white/10 rounded-xl px-3 py-1.5 text-sm font-semibold text-white" />
+          <select id="lptype-${i}" class="bg-slate-900/80 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-bold text-sky-300">
+            <option value="human" ${!isAI ? 'selected' : ''}>👤 คน</option>
+            <option value="ai" ${isAI ? 'selected' : ''}>🤖 AI</option>
+          </select>
+        `;
+        el.appendChild(row);
+      }
+    }
+
+    function startLocalGame() {
+      if (state.unsubRoom) { state.unsubRoom(); state.unsubRoom = null; }
+      state.mode = 'local'; state.roomCode = null; state.isSpectator = false;
+      state.players = []; state.tilesOwnership = {}; state.currentTurnIndex = 0;
+      state.round = 1; state.maxRounds = Number(document.getElementById('local-rounds-select').value);
+      state.quizStealEnabled = document.getElementById('opt-quiz-steal').checked;
+      state.phase = 'playing'; state.activeQuiz = null; state.isAnimating = false;
+      state.analytics = [];
+      state.logs = [{ msg: `🚀 เริ่มโหมดจอเดียว (${localPlayerCount} คน) • ${quizSourceLabel}`, cls: 'text-sky-300' }];
+
+      for (let i = 0; i < localPlayerCount; i++) {
+        state.players.push({
+          id: `L_${i}`, name: document.getElementById(`lpname-${i}`).value.trim() || `ผู้เล่น ${i + 1}`,
+          isAI: document.getElementById(`lptype-${i}`).value === 'ai',
+          colorHex: PLAYER_COLORS[i].hex, colorThree: PLAYER_COLORS[i].three,
+          money: 15000, pos: 0, skipTurns: 0, bankrupt: false, cards: { plant: 1, seawall: 1 }
+        });
+      }
+      rebuildPlayerTokens3D(); syncAllOwnerMarkers3D();
+      document.getElementById('setup-modal').classList.add('hidden');
+      document.getElementById('winner-modal').classList.add('hidden');
+      renderHUD();
+      if (state.players[0].isAI) setTimeout(() => handleRollDice(), 800);
+    }
+
+    function switchTab(tab) {
+      const tabs = ['local', 'host', 'join'];
+      tabs.forEach(t => {
+        document.getElementById(`tab-${t}`).className = t === tab
+          ? 'py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-sky-500 text-white shadow transition'
+          : 'py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition';
+        document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      document.getElementById('online-lobby-view').classList.add('hidden');
+    }
+
+    function bindEvents() {
+      document.getElementById('tab-local').onclick = () => switchTab('local');
+      document.getElementById('tab-host').onclick = () => switchTab('host');
+      document.getElementById('tab-join').onclick = () => switchTab('join');
+
+      document.getElementById('quiz-filter-mode').onchange = applyQuizFilterMode;
+      document.getElementById('btn-open-bank').onclick = openQuizBankModal;
+      document.getElementById('btn-view-bank-hud').onclick = openQuizBankModal;
+      document.getElementById('btn-close-bank').onclick = () => { document.getElementById('bank-modal').classList.add('hidden'); document.getElementById('bank-modal').classList.remove('flex'); };
+
+      document.getElementById('btn-codex').onclick = () => openCodexModal(null);
+      document.getElementById('btn-close-codex').onclick = () => { document.getElementById('codex-modal').classList.add('hidden'); document.getElementById('codex-modal').classList.remove('flex'); };
+
+      document.getElementById('btn-analytics').onclick = openAnalyticsModal;
+      document.getElementById('btn-winner-analytics').onclick = openAnalyticsModal;
+      document.getElementById('btn-close-analytics').onclick = () => { document.getElementById('analytics-modal').classList.add('hidden'); document.getElementById('analytics-modal').classList.remove('flex'); };
+
+      // Analytics Export
+      document.getElementById('btn-copy-gas').onclick = () => { copyText(APPS_SCRIPT_TEMPLATE); showToast('📋 คัดลอกโค้ด Google Apps Script แล้ว!'); };
+      document.getElementById('btn-download-csv').onclick = () => {
+        if (state.analytics.length === 0) { showToast('ยังไม่มีข้อมูลสถิติสำหรับดาวน์โหลด'); return; }
+        const header = 'Timestamp,Room,Player,QuizID,Zone,Result,Question\n';
+        const rows = state.analytics.map(r => `"${r.ts}","${state.roomCode || 'LOCAL'}","${r.playerName}","${r.quizId}","${r.zone}","${r.correct ? 'ถูก' : 'ผิด'}","${r.question.replace(/"/g, '""')}"`).join('\n');
+        const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `GeoPoly_Analytics_${Date.now()}.csv`; a.click();
+        showToast('📥 ดาวน์โหลดไฟล์ CSV เรียบร้อย!');
+      };
+      document.getElementById('btn-send-sheets').onclick = async () => {
+        const url = document.getElementById('gas-url-input').value.trim();
+        if (!url.startsWith('https://script.google.com/')) { showToast('⚠️ กรุณาวาง Google Apps Script Web App URL ให้ถูกต้อง'); return; }
+        if (state.analytics.length === 0) { showToast('ยังไม่มีสถิติการตอบคำถาม'); return; }
+        try {
+          await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: state.roomCode || 'LOCAL', records: state.analytics }) });
+          showToast('☁️ ส่งข้อมูลไปบันทึกใน Google Sheets เรียบร้อย!');
+        } catch (e) { showToast('❌ ส่งข้อมูลไม่สำเร็จ ตรวจสอบ URL อีกครั้ง'); }
+      };
+
+      // Online & QR buttons
+      document.getElementById('btn-create-room').onclick = () => { sfx.init(); createOnlineRoom(); };
+      document.getElementById('btn-join-room').onclick = () => { sfx.init(); joinOnlineRoom(); };
+      const doCopyCode = () => { copyText(state.roomCode); showToast(`📋 คัดลอกรหัสห้อง ${state.roomCode} แล้ว!`); };
+      const doCopyLink = () => { copyText(`${window.location.origin}${window.location.pathname}?room=${state.roomCode}`); showToast('🔗 คัดลอกลิงก์เชิญเข้าห้องแล้ว!'); };
+      document.getElementById('btn-copy-code').onclick = doCopyCode;
+      document.getElementById('btn-copy-link').onclick = doCopyLink;
+      document.getElementById('btn-share-copy-code').onclick = doCopyCode;
+      document.getElementById('btn-share-copy-link').onclick = doCopyLink;
+
+      document.getElementById('btn-share-qr').onclick = () => {
+        document.getElementById('share-room-code').textContent = state.roomCode;
+        renderQRCode('share-qr-container', `${window.location.origin}${window.location.pathname}?room=${state.roomCode}`);
+        const m = document.getElementById('share-modal'); m.classList.remove('hidden'); m.classList.add('flex');
+      };
+      document.getElementById('btn-close-share').onclick = () => { const m = document.getElementById('share-modal'); m.classList.add('hidden'); m.classList.remove('flex'); };
+
+      document.getElementById('btn-leave-room').onclick = () => {
+        if (state.unsubRoom) { state.unsubRoom(); state.unsubRoom = null; }
+        state.roomCode = null; state.phase = 'lobby'; switchTab('host');
+      };
+      document.getElementById('btn-host-start').onclick = async () => {
+        sfx.init(); sfx.buy();
+        await pushOnlineState({ phase: 'playing', logs: [{ msg: `🚀 เริ่มการสำรวจออนไลน์! • ${quizSourceLabel}`, cls: 'text-emerald-300' }] });
+      };
+
+      // Local & HUD
+      document.querySelectorAll('.setup-count-btn').forEach(btn => {
+        btn.onclick = () => {
+          localPlayerCount = Number(btn.dataset.count);
+          document.querySelectorAll('.setup-count-btn').forEach(b => b.className = 'setup-count-btn py-2 rounded-xl font-bold text-sm bg-slate-700/80 text-slate-300 hover:bg-slate-600');
+          btn.className = 'setup-count-btn py-2 rounded-xl font-bold text-sm bg-sky-500 text-white shadow';
+          renderLocalConfig();
+        };
+      });
+      document.getElementById('btn-start-local').onclick = () => { sfx.init(); sfx.buy(); startLocalGame(); };
+      document.getElementById('btn-roll').onclick = () => handleRollDice();
+      document.getElementById('btn-mute').onclick = () => {
+        sfx.muted = !sfx.muted;
+        document.getElementById('mute-icon').textContent = sfx.muted ? '🔇' : '🔊';
+      };
+      document.getElementById('btn-new-game').onclick = () => document.getElementById('setup-modal').classList.remove('hidden');
+      document.getElementById('btn-play-again').onclick = () => {
+        document.getElementById('winner-modal').classList.add('hidden'); document.getElementById('winner-modal').classList.remove('flex');
+        document.getElementById('setup-modal').classList.remove('hidden');
+      };
+
+      // Mobile Collapsible HUD & Camera Presets
+      document.getElementById('btn-toggle-players').onclick = () => {
+        const p = document.getElementById('players-panel');
+        p.classList.toggle('hidden');
+        document.getElementById('players-toggle-icon').textContent = p.classList.contains('hidden') ? '▸' : '▾';
+      };
+      document.getElementById('btn-toggle-log').onclick = () => {
+        const l = document.getElementById('log-panel-box');
+        l.classList.toggle('hidden'); l.classList.toggle('flex');
+        document.getElementById('log-toggle-icon').textContent = l.classList.contains('hidden') ? '▸' : '▾';
+      };
+      document.querySelectorAll('.cam-preset-btn').forEach(btn => {
+        btn.onclick = () => setCameraPreset(btn.dataset.cam);
+      });
+    }
+
+    function openQuizBankModal() {
+      document.getElementById('bank-modal-subtitle').textContent = `กำลังแสดง ${quizSourceLabel}`;
+      document.getElementById('bank-list').innerHTML = activeQuizPool.map((q, i) => `
+        <div class="bg-slate-900/75 border border-white/10 rounded-2xl p-3.5">
+          <div class="flex items-center justify-between text-xs text-sky-300 font-bold mb-1">
+            <span>ข้อที่ ${i + 1} (${q.id} • หมวด ${q.zone || '3.1'})</span>
+            <span class="text-emerald-300">เฉลย: ${['ก', 'ข', 'ค', 'ง'][q.answer]}</span>
+          </div>
+          <div class="font-bold text-white mb-2 whitespace-pre-line">${q.q}</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1 text-xs text-slate-300 mb-2">
+            ${q.options.map((o, oi) => `<div class="${oi === q.answer ? 'text-emerald-300 font-bold' : ''}">${['ก.', 'ข.', 'ค.', 'ง.'][oi]} ${o}</div>`).join('')}
+          </div>
+          <div class="text-xs text-slate-400 bg-slate-950/60 rounded-xl p-2 whitespace-pre-line">💡 ${q.exp}</div>
+        </div>
+      `).join('');
+      const m = document.getElementById('bank-modal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    // Boot on window.onload
+    window.onload = async function () {
+      init3DScene();
+      renderLocalConfig();
+      bindEvents();
+      animateLoop(performance.now());
+
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get('room');
+      if (roomParam) {
+        switchTab('join');
+        document.getElementById('join-code-input').value = roomParam.toUpperCase();
+      }
+
+      await Promise.all([initFirebase(), loadQuizzesFromSheet()]);
+    };
+  </script>
+</body>
+</html>
